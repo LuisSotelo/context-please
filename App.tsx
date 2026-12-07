@@ -2,7 +2,6 @@
 import { useState, useEffect } from 'react';
 import NearbyTransport from './modules/nearby-transport';
 import {
-  SafeAreaView,
   StyleSheet,
   Text,
   View,
@@ -11,7 +10,8 @@ import {
 } from 'react-native';
 
 import {
-  SafeAreaProvider,
+   SafeAreaProvider,
+   SafeAreaView,
 } from 'react-native-safe-area-context';
 
 export default function App() {
