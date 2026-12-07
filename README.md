@@ -17,7 +17,7 @@ Originally conceived as a fun experiment among university friends, the project e
 There are no planned public profiles, followers or infinite feeds. Just unfinished stories and the possibility of another encounter.
 
 > [!NOTE]
-> This project is in early development. The current application contains an initial interface and a simulated Gossip Mode toggle. Actual device discovery, message exchange, persistence and security are not implemented yet.
+> This project is in early development. The current application contains an initial interface and a simulated Gossip Mode toggle. A local Android native bridge has passed a physical-device smoke test. Actual device discovery, message exchange, persistence and security are not implemented yet.
 
 ## How it is intended to work
 
@@ -82,7 +82,7 @@ These values are provisional and will be adjusted after testing. Local quotas ca
 | Secure storage | Expo Secure Store | Planned integration |
 | Random identifiers and hashing | Expo Crypto | Planned integration |
 | Nearby transport | Google Nearby Connections | Proposed |
-| Native integration | Kotlin / Swift | Planned |
+| Native integration | Kotlin / Swift | Android bridge smoke-tested; iOS planned |
 | Automated testing | Unit and integration tests | Planned |
 
 Android is the first target platform. iOS compatibility will be investigated after the offline transport proof of concept works.
@@ -140,6 +140,136 @@ This is a target structure, not a claim that all directories or modules are alre
 - Android Studio, Android SDK and a compatible JDK for local Android builds
 - A physical Android device with USB debugging enabled (two devices will be needed for networking tests)
 
+### Windows Android development environment
+
+Reference configuration from the successful local Android development build:
+
+| Tool | Version |
+| --- | --- |
+| Node.js | 22.22.1 |
+| npm | 10.9.4 |
+| Expo | 58.1.1 |
+| React Native | 0.88.1 |
+| JDK | Android Studio bundled JBR (JVM 17 or newer required) |
+| Gradle | 9.4.1 |
+| Kotlin | 2.2.10 |
+| KSP | 2.2.10-2.0.2 |
+| Android Build Tools | 37.0.0 |
+| Compile SDK | 37 |
+| Target SDK | 36 |
+| Minimum SDK | 24 |
+| NDK | 27.1.12297006 |
+| CMake | 4.1.2 (configured locally) |
+| Ninja | 1.12.1 (bundled with CMake 4.1.2) |
+
+These are reference versions, not universal minimum requirements. Verify the exact JBR version and effective CMake selection locally.
+
+#### Persistent environment variables
+
+Install the required SDK components through Android Studio SDK Manager. Adjust the paths to your installation. In PowerShell:
+
+~~~powershell
+$jdk = "C:\Program Files\Android\Android Studio\jbr"
+$sdk = "$env:LOCALAPPDATA\Android\Sdk"
+
+if (-not (Test-Path "$jdk\bin\javac.exe")) { throw "JDK not found" }
+if (-not (Test-Path "$sdk\platform-tools\adb.exe")) { throw "Android SDK not found" }
+
+[Environment]::SetEnvironmentVariable("JAVA_HOME", $jdk, "User")
+[Environment]::SetEnvironmentVariable("ANDROID_HOME", $sdk, "User")
+
+$env:JAVA_HOME = $jdk
+$env:ANDROID_HOME = $sdk
+$env:Path = "$jdk\bin;$sdk\platform-tools;$env:Path"
+~~~
+
+In Windows Environment Variables, add the JDK bin and Android SDK platform-tools directories to PATH. Ensure the correct Java takes precedence over legacy Oracle Java 8 entries, including system PATH entries. Restart VS Code and terminals.
+
+#### Gradle configuration
+
+Edit the user-level Gradle properties file, preserving existing settings:
+
+~~~powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.gradle" | Out-Null
+notepad "$env:USERPROFILE\.gradle\gradle.properties"
+~~~
+
+~~~properties
+org.gradle.java.home=C:/Program Files/Android/Android Studio/jbr
+android.cmakeVersion=4.1.2
+~~~
+
+Do not commit machine-specific absolute paths. These settings affect local Gradle projects and survive Expo Prebuild.
+
+#### CMake, Ninja and Windows long paths
+
+The original build failed during :app:buildCMakeDebug[arm64-v8a] with a Ninja mkdir error in react-native-safe-area-context codegen. The build recovered after configuring CMake 4.1.2 (Ninja 1.12.1) and clearing generated native build outputs. CMake 3.22.1 bundled Ninja 1.10.2.
+
+Enable long paths if disabled, from administrator PowerShell:
+
+~~~powershell
+New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force
+~~~
+
+Restart Windows after changing this setting. See [Expo Windows long-path troubleshooting](https://docs.expo.dev/troubleshooting/windows-long-paths/). Prefer a short repository path if problems persist.
+
+#### Verification
+
+~~~powershell
+node --version
+npm --version
+java -version
+javac -version
+where.exe java
+adb devices
+& "$env:ANDROID_HOME\cmake\4.1.2\bin\cmake.exe" --version
+& "$env:ANDROID_HOME\cmake\4.1.2\bin\ninja.exe" --version
+~~~
+
+After generating the Android project, check Gradle's JVM and actual CMake selection:
+
+~~~powershell
+Push-Location android
+.\gradlew.bat --version
+Pop-Location
+Get-ChildItem ".\android\app\.cxx" -Recurse -Filter "CMakeCache.txt" |
+    Select-String -Pattern "CMAKE_MAKE_PROGRAM:|CMAKE_COMMAND:"
+~~~
+
+If stale native outputs cause errors, stop Metro and run from the repository root:
+
+~~~powershell
+Push-Location android
+.\gradlew.bat --stop
+Pop-Location
+
+$folders = @(
+    "android/app/.cxx",
+    "android/app/build",
+    "android/build",
+    "node_modules/react-native-safe-area-context/android/.cxx",
+    "node_modules/react-native-safe-area-context/android/build"
+)
+foreach ($folder in $folders) {
+    if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
+}
+npx expo run:android
+~~~
+
+Never delete modules/ during cleanup: it contains custom native source code. If Gradle cannot find the SDK, verify ANDROID_HOME or set sdk.dir in the ignored android/local.properties file.
+
+#### Native bridge smoke test
+
+Successful Metro output from a physical Android device:
+
+~~~text
+LOG  Hello from NearbyTransport!
+LOG  Native event: {"status": "ready"}
+LOG  Native test: true
+~~~
+
+This validates synchronous and asynchronous TypeScript/Kotlin calls and native event delivery, not Bluetooth discovery or peer-to-peer messaging. The updated launcher icon has also been observed on-device; final splash-screen appearance remains to be checked in a standalone build.
+
 ### Installation
 
 ```bash
@@ -183,6 +313,7 @@ The prototype will initially support foreground discovery only. Radio range and 
 
 - [x] Initialise Expo and TypeScript project
 - [x] Create the initial interface and simulated Gossip Mode
+- [x] Create and validate the local Android TypeScript/Kotlin bridge
 - [ ] Implement nearby device discovery
 - [ ] Exchange a Hello World message between two physical phones without internet
 - [ ] Implement anonymous conversation identities
