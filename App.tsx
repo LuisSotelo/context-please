@@ -1,5 +1,6 @@
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import NearbyTransport from './modules/nearby-transport';
 import {
   SafeAreaView,
   StyleSheet,
@@ -11,6 +12,27 @@ import {
 
 export default function App() {
   const [gossipMode, setGossipMode] = useState(false);
+
+   useEffect(() => {
+    console.log(NearbyTransport.hello());
+
+    const subscription = NearbyTransport.addListener(
+      'onStatusChanged',
+      (event) => {
+        console.log('Native event:', event);
+      }
+    );
+
+    NearbyTransport.testConnection()
+      .then((result) => {
+        console.log('Native test:', result);
+      })
+      .catch((error) => {
+        console.error('Native error:', error);
+      });
+
+    return () => subscription.remove();
+  }, []);
 
   return (
     <SafeAreaView style={styles.container}>
