@@ -1,6 +1,9 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
-# dependencies
+# ==========================================
+# Context Please - Git Ignore
+# ==========================================
+
+# Dependencies
 node_modules/
 
 # Expo
@@ -9,33 +12,94 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Native
+# Generated native projects (Expo Prebuild)
+/ios/
+/android/
+
+# Native build artifacts
 .kotlin/
+.gradle/
+**/build/
+**/DerivedData/
+**/Pods/
+local.properties
+.cxx/
+
+# Signing credentials and private keys
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
+*.pem
 *.mobileprovision
+credentials.json
+
+# Application installers
+*.apk
+*.aab
+*.ipa
 
 # Metro
 .metro-health-check*
 
-# debug
+# Debug and log files
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+pnpm-debug.*
+*.log
 
-# macOS
-.DS_Store
-*.pem
+# Environment variables
+.env
+.env.*
+!.env.example
+!.env.template
 
-# local env files
-.env*.local
-
-# typescript
+# TypeScript
 *.tsbuildinfo
 
-# generated native folders
-/ios
-/android
+# Testing
+coverage/
+.nyc_output/
+test-results/
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3-shm
+*.sqlite3-wal
+
+# Local application data
+/local-data/
+/debug-dumps/
+
+# IDEs and editors
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Temporary files
+*.tmp
+*.swp
+*.swo
+*.bak
+/temp/
+/tmp/
