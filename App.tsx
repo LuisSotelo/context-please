@@ -10,6 +10,10 @@ import {
   StatusBar,
 } from 'react-native';
 
+import {
+  SafeAreaProvider,
+} from 'react-native-safe-area-context';
+
 export default function App() {
   const [gossipMode, setGossipMode] = useState(false);
 
@@ -35,70 +39,72 @@ export default function App() {
   }, []);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="light-content" />
 
-      <Text style={styles.logo}>context please.</Text>
+        <Text style={styles.logo}>context please.</Text>
 
-      <Text style={styles.tagline}>
-        No names. No profiles. Just context.
-      </Text>
-
-      <View style={styles.card}>
-        <View
-          style={[
-            styles.indicator,
-            {
-              backgroundColor: gossipMode
-                ? '#4ade80'
-                : '#71717a',
-            },
-          ]}
-        />
-
-        <Text style={styles.status}>
-          {gossipMode
-            ? 'Gossip mode enabled'
-            : 'Gossip mode disabled'}
+        <Text style={styles.tagline}>
+          No names. No profiles. Just context.
         </Text>
 
-        <Text style={styles.description}>
-          {gossipMode
-            ? 'Discovery simulation active.'
-            : 'You are currently invisible.'}
-        </Text>
+        <View style={styles.card}>
+          <View
+            style={[
+              styles.indicator,
+              {
+                backgroundColor: gossipMode
+                  ? '#4ade80'
+                  : '#71717a',
+              },
+            ]}
+          />
 
-        <Pressable
-          style={styles.button}
-          onPress={() => setGossipMode(previous => !previous)}
-        >
-          <Text style={styles.buttonText}>
+          <Text style={styles.status}>
             {gossipMode
-              ? 'Go invisible'
-              : 'Find some gossip'}
+              ? 'Gossip mode enabled'
+              : 'Gossip mode disabled'}
           </Text>
-        </Pressable>
-      </View>
 
-      <View style={styles.inboxHeader}>
-        <Text style={styles.heading}>Your gossip</Text>
-        <Text style={styles.counter}>0 / 10</Text>
-      </View>
+          <Text style={styles.description}>
+            {gossipMode
+              ? 'Discovery simulation active.'
+              : 'You are currently invisible.'}
+          </Text>
 
-      <View style={styles.empty}>
-        <Text style={styles.emptyTitle}>
-          Nothing suspicious... yet.
+          <Pressable
+            style={styles.button}
+            onPress={() => setGossipMode(previous => !previous)}
+          >
+            <Text style={styles.buttonText}>
+              {gossipMode
+                ? 'Go invisible'
+                : 'Find some gossip'}
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.inboxHeader}>
+          <Text style={styles.heading}>Your gossip</Text>
+          <Text style={styles.counter}>0 / 10</Text>
+        </View>
+
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>
+            Nothing suspicious... yet.
+          </Text>
+
+          <Text style={styles.description}>
+            Cross paths with someone to discover a story.
+          </Text>
+        </View>
+
+        <Text style={styles.footer}>
+          Experimental build — v0.1.0
         </Text>
-
-        <Text style={styles.description}>
-          Cross paths with someone to discover a story.
-        </Text>
-      </View>
-
-      <Text style={styles.footer}>
-        Experimental build — v0.1.0
-      </Text>
-    </SafeAreaView>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
@@ -107,7 +113,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#141419',
     padding: 24,
-    paddingTop: 64,
   },
   logo: {
     color: '#e2d5ff',
