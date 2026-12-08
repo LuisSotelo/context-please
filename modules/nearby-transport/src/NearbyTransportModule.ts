@@ -11,9 +11,15 @@ import type {
 declare class NearbyTransportModule
   extends NativeModule<NearbyTransportModuleEvents> {
 
-  hello(): string;
+  startAdvertising(): Promise<boolean>;
 
-  testConnection(): Promise<boolean>;
+  startDiscovery(): Promise<boolean>;
+
+  stopAdvertising(): void;
+
+  stopDiscovery(): void;
+
+  stopAll(): void;
 }
 
 export default requireNativeModule<NearbyTransportModule>(
