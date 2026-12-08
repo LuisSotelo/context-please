@@ -1,6 +1,5 @@
 
-import { useState, useEffect } from 'react';
-import NearbyTransport from './modules/nearby-transport';
+import { useNearby } from './src/hooks/useNearby';
 import {
   StyleSheet,
   Text,
@@ -15,28 +14,20 @@ import {
 } from 'react-native-safe-area-context';
 
 export default function App() {
-  const [gossipMode, setGossipMode] = useState(false);
+  const {
+  status,
+  peers,
+  error,
+  start,
+  stop,
+  isActive: gossipMode,
+} = useNearby();
 
-   useEffect(() => {
-    console.log(NearbyTransport.hello());
+const isBusy =
+  status === 'starting' ||
+  status === 'stopping';
 
-    const subscription = NearbyTransport.addListener(
-      'onStatusChanged',
-      (event) => {
-        console.log('Native event:', event);
-      }
-    );
-
-    NearbyTransport.testConnection()
-      .then((result) => {
-        console.log('Native test:', result);
-      })
-      .catch((error) => {
-        console.error('Native error:', error);
-      });
-
-    return () => subscription.remove();
-  }, []);
+   
 
   return (
     <SafeAreaProvider>
@@ -75,12 +66,21 @@ export default function App() {
 
           <Pressable
             style={styles.button}
-            onPress={() => setGossipMode(previous => !previous)}
+            disabled={isBusy}
+            onPress={() => {
+              if (gossipMode) {
+                stop();
+              } else {
+                void start();
+              }
+            }}
           >
             <Text style={styles.buttonText}>
-              {gossipMode
-                ? 'Go invisible'
-                : 'Find some gossip'}
+               {isBusy
+                ? 'Please wait...'
+                : gossipMode
+                  ? 'Go invisible'
+                  : 'Find some gossip'}
             </Text>
           </Pressable>
         </View>
@@ -96,7 +96,13 @@ export default function App() {
           </Text>
 
           <Text style={styles.description}>
-            Cross paths with someone to discover a story.
+             {error
+              ? error
+              : status === 'starting'
+                ? 'Starting nearby discovery...'
+                : gossipMode
+                  ? `${peers.length} nearby device(s)`
+                  : 'You are currently invisible.'}
           </Text>
         </View>
 

@@ -1,4 +1,3 @@
-
 plugins {
     id 'com.android.library'
     id 'expo-module-gradle-plugin'
@@ -14,4 +13,8 @@ android {
         versionCode 1
         versionName "0.1.0"
     }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-nearby:19.3.0'
 }
