@@ -14,6 +14,15 @@ import {
   requestNearbyPermissions,
 } from '../services/transport/permissions';
 
+import {
+  getMessages,
+  saveMessage,
+} from '../repositories/messages.repository';
+
+import type {
+  StoredMessage,
+} from '../types/message.types';
+
 type NearbyStatus =
   | 'idle'
   | 'starting'
@@ -37,7 +46,13 @@ export function useNearby() {
     useState<string | null>(null);
 
   const [receivedMessages, setReceivedMessages] =
-    useState<string[]>([]);
+  useState<StoredMessage[]>([]);
+
+  const [storageReady, setStorageReady] =
+    useState(false);
+
+  const [storageError, setStorageError] =
+    useState<string | null>(null);
 
   const [connectedPeers, setConnectedPeers] =
     useState<string[]>([]);
@@ -91,6 +106,48 @@ export function useNearby() {
     }
 
   }, []);
+
+  useEffect(() => {
+
+    let cancelled = false;
+
+    async function initializeStorage() {
+
+      try {
+
+        const messages = await getMessages();
+
+        if (cancelled) return;
+
+        setReceivedMessages(messages);
+
+        setStorageReady(true);
+
+        console.log(
+          'Stored messages loaded:',
+          messages.length
+        );
+
+      } catch (err) {
+
+        if (cancelled) return;
+
+        setStorageError(
+          err instanceof Error
+            ? err.message
+            : String(err)
+        );
+      }
+    }
+
+    void initializeStorage();
+
+    return () => {
+      cancelled = true;
+    };
+
+  }, []);
+
 
   // ========================================
   // Native event listeners
@@ -171,47 +228,68 @@ export function useNearby() {
       );
 
     // Incoming message.
-    const messageSubscription =
-      NearbyTransport.addListener(
-        'onMessageReceived',
-        ({ endpointId, message }) => {
+    
+const messageSubscription =
+  NearbyTransport.addListener(
+    'onMessageReceived',
+    ({ endpointId, message }) => {
 
-          if (!running.current) return;
+      if (!running.current) return;
 
-          try {
+      try {
 
-            const data = JSON.parse(message);
+        const data = JSON.parse(message);
+
+        if (
+          data?.version !== 1 ||
+          data?.type !== 'hello' ||
+          data?.message !==
+            'Hello from Context Please!'
+        ) {
+          return;
+        }
+
+        // Save the validated message to SQLite.
+        void saveMessage({
+          type: 'hello',
+
+          content: data.message,
+
+          senderEndpointId: endpointId,
+        })
+          .then(messages => {
+
+            // Refresh the inbox from SQLite.
+            setReceivedMessages(messages);
 
             console.log(
-              'Message received:',
-              endpointId,
-              data
+              'Message saved successfully.'
             );
-
-            // Validate the temporary hello protocol.
-            if (
-              data?.version === 1 &&
-              data?.type === 'hello' &&
-              data?.message ===
-                'Hello from Context Please!'
-            ) {
-
-              const text: string = data.message;
-
-              setReceivedMessages(previous =>
-                [text, ...previous].slice(0, 10)
-              );
-            }
-
-          } catch (err) {
+          })
+          .catch(err => {
 
             console.error(
-              'Invalid message:',
+              'Message persistence failed:',
               err
             );
-          }
-        }
-      );
+
+            setStorageError(
+              err instanceof Error
+                ? err.message
+                : String(err)
+            );
+          });
+
+      } catch (err) {
+
+        console.error(
+          'Invalid message:',
+          err
+        );
+      }
+    }
+  );
+
 
     // Message accepted for transmission.
     const sentSubscription =
@@ -309,7 +387,14 @@ export function useNearby() {
   async function start() {
 
     // Prevent duplicated discovery sessions.
-    if (busy.current || running.current) return;
+    if (
+      busy.current ||
+      running.current ||
+      !storageReady ||
+      storageError
+    ) {
+      return;
+    }
 
     busy.current = true;
 
@@ -319,7 +404,6 @@ export function useNearby() {
     setError(null);
 
     setPeers([]);
-    setReceivedMessages([]);
     setConnectedPeers([]);
 
     try {
@@ -411,6 +495,8 @@ export function useNearby() {
     peers,
     connectedPeers,
     receivedMessages,
+    storageReady,
+    storageError,
     error,
     start,
     stop,
