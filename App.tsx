@@ -33,8 +33,30 @@ import { COLORS } from './src/theme/colors';
 
 import { SPACING } from './src/theme/spacing';
 
-export default function App() {
+import { useState } from 'react';
 
+import type {
+  AppTab,
+} from './src/types/navigation.types';
+
+import {
+  BottomNavigation,
+} from './src/components/BottomNavigation';
+
+import {
+  InboxScreen,
+} from './src/screens/InboxScreen';
+
+import {
+  MyGossipScreen,
+} from './src/screens/MyGossipScreen';
+
+export default function App() {
+  const [activeTab, setActiveTab] =
+    useState<AppTab>('discover');
+
+  const [gossipDraft, setGossipDraft] =
+    useState('');
   const {
     deviceId,
     loading: identityLoading,
@@ -158,10 +180,63 @@ export default function App() {
     }
   }
 
+
+  function renderActiveScreen() {
+
+    switch (activeTab) {
+
+      case 'discover':
+
+        return (
+
+          <DiscoverScreen
+            gossips={gossips}
+            conversations={conversations}
+            loading={discoveryLoading}
+            processing={discoveryProcessing}
+            error={discoveryError}
+            onAccept={accept}
+            onDismiss={dismiss}
+            onRefresh={refreshDiscovery}
+          />
+
+        );
+
+      case 'inbox':
+
+        return (
+
+          <InboxScreen
+            conversations={conversations}
+            loading={discoveryLoading}
+            error={discoveryError}
+          />
+
+        );
+
+      case 'my-gossip':
+
+        return (
+
+          <MyGossipScreen
+            draft={gossipDraft}
+            onDraftChange={setGossipDraft}
+          />
+
+        );
+
+      default:
+
+        return null;
+    }
+  }
+
+
   // ========================================
   // Application layout
   // ========================================
 
+  
   return (
 
     <SafeAreaProvider>
@@ -171,9 +246,13 @@ export default function App() {
         <StatusBar barStyle="light-content" />
 
         <ScrollView
+          key={activeTab}
           style={styles.screen}
-          contentContainerStyle={styles.screenContent}
+          contentContainerStyle={
+            styles.screenContent
+          }
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
 
           <Header />
@@ -193,28 +272,28 @@ export default function App() {
             onToggle={handleToggleGossipMode}
           />
 
-          <DiscoverScreen
-            gossips={gossips}
-            conversations={conversations}
-            loading={discoveryLoading}
-            processing={discoveryProcessing}
-            error={discoveryError}
-            onAccept={accept}
-            onDismiss={dismiss}
-            onRefresh={refreshDiscovery}
-          />
+          {renderActiveScreen()}
 
         </ScrollView>
 
+        <BottomNavigation
+          activeTab={activeTab}
+          discoveryCount={gossips.length}
+          conversationCount={conversations.length}
+          onTabChange={setActiveTab}
+        />
+
         <Footer
           deviceId={deviceId}
-          version="v0.6.0-alpha"
+          version="v0.6.1-alpha"
         />
 
       </SafeAreaView>
 
     </SafeAreaProvider>
+
   );
+
 }
 
 const styles = StyleSheet.create({
