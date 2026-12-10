@@ -1,6 +1,6 @@
 # context please.
 
-> **No names. No profiles. Just context.**
+> **Cross paths. Discover stories. Ask for context.**
 
 ![Status: Early development](https://img.shields.io/badge/status-early%20development-orange)
 ![React Native](https://img.shields.io/badge/React%20Native-mobile-61DAFB)
