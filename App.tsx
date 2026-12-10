@@ -30,6 +30,8 @@ export default function App() {
     peers,
     connectedPeers,
     receivedMessages,
+    storageReady,
+    storageError,
     error,
     start,
     stop,
@@ -38,11 +40,17 @@ export default function App() {
 
   const isBusy =
     identityLoading ||
+    (!storageReady && !storageError) ||
     status === 'starting' ||
     status === 'stopping';
 
   const isButtonDisabled =
-    isBusy || (!gossipMode && !identityReady);
+    isBusy ||
+    (!gossipMode && (
+      !identityReady ||
+      !storageReady ||
+      !!storageError
+    ));
 
   // ========================================
   // Determine the current visual status
@@ -147,6 +155,12 @@ const statusDescription =
             </Text>
           )}
 
+          {storageError && (
+            <Text style={styles.errorText}>
+              Storage error: {storageError}
+            </Text>
+          )}
+
           {/* Toggle Gossip Mode */}
 
           <Pressable
@@ -229,27 +243,32 @@ const statusDescription =
               }
               showsVerticalScrollIndicator={false}
             >
+          
+            {receivedMessages.map(message => (
 
-              {receivedMessages.map(
-                (message, index) => (
+              <View
+                key={message.id}
+                style={styles.messageCard}
+              >
 
-                  <View
-                    key={index}
-                    style={styles.messageCard}
-                  >
+                <Text style={styles.messageSender}>
+                  Anonymous · Test message
+                </Text>
 
-                    <Text style={styles.messageSender}>
-                      Anonymous · Test message
-                    </Text>
+                <Text style={styles.messageText}>
+                  {message.content}
+                </Text>
 
-                    <Text style={styles.messageText}>
-                      {message}
-                    </Text>
+                <Text style={styles.messageDate}>
+                  {new Date(
+                    message.receivedAt
+                  ).toLocaleString()}
+                </Text>
 
-                  </View>
+              </View>
 
-                )
-              )}
+            ))}
+
 
             </ScrollView>
 
@@ -265,7 +284,7 @@ const statusDescription =
           </Text>
         )}
         <Text style={styles.footer}>
-          Experimental build — v0.4.0-alpha
+          Experimental build — v0.5.0-alpha
         </Text>
 
       </SafeAreaView>
@@ -446,6 +465,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     textAlign: 'center',
     marginTop: 8,
+  },
+
+  messageDate: {
+    color: '#71717a',
+    fontSize: 11,
+    marginTop: 10,
   },
 
 });
