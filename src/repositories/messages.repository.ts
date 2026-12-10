@@ -10,10 +10,11 @@ import type {
   StoredMessage,
 } from '../types/message.types';
 
-export const MAX_INBOX_MESSAGES = 10;
+import {
+  enqueueDatabaseWrite,
+} from '../services/database/writeQueue';
 
-// Serialize writes to avoid concurrent inbox updates.
-let writeQueue: Promise<unknown> = Promise.resolve();
+export const MAX_INBOX_MESSAGES = 10;
 
 /**
  * Retrieve the most recent messages.
@@ -41,7 +42,7 @@ export function saveMessage(
   message: IncomingMessage
 ): Promise<StoredMessage[]> {
 
-  const operation = writeQueue.then(async () => {
+  return enqueueDatabaseWrite(async () => {
 
     const db = await getDatabase();
 
@@ -103,9 +104,4 @@ export function saveMessage(
 
     return getMessages();
   });
-
-  // Keep the queue operational after a failed write.
-  writeQueue = operation.catch(() => {});
-
-  return operation;
 }

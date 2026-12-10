@@ -5,7 +5,16 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
+  Keyboard,
 } from 'react-native';
+
+import {
+  PublicationCard,
+} from '../components/PublicationCard';
+
+import type {
+  Publication,
+} from '../types/publication.types';
 
 import {
   GOSSIP_LIMITS,
@@ -24,18 +33,93 @@ import {
 } from '../theme/typography';
 
 type MyGossipScreenProps = {
+
   draft: string;
+
+  publications: Publication[];
+
+  dailyCount: number;
+
+  remainingToday: number;
+
+  loading: boolean;
+
+  processing: boolean;
+
+  error: string | null;
+
   onDraftChange: (value: string) => void;
+
+  onPublish: () => Promise<void>;
+
+  onWithdraw: (id: string) => Promise<void>;
 };
 
 export function MyGossipScreen({
+
   draft,
+
+  publications,
+
+  dailyCount,
+
+  remainingToday,
+
+  loading,
+
+  processing,
+
+  error,
+
   onDraftChange,
+
+  onPublish,
+
+  onWithdraw,
+
 }: MyGossipScreenProps) {
 
-  const remaining =
+  const remainingCharacters =
     GOSSIP_LIMITS.MAX_CHARACTERS -
     draft.length;
+
+  const dailyLimitReached =
+    remainingToday <= 0;
+
+  const publishDisabled =
+
+    loading ||
+
+    processing ||
+
+    dailyLimitReached ||
+
+    !draft.trim() ||
+
+    draft.length >
+      GOSSIP_LIMITS.MAX_CHARACTERS;
+
+  const buttonLabel =
+
+    loading
+      ? 'Loading...'
+
+      : processing
+        ? 'Please wait...'
+
+        : dailyLimitReached
+          ? 'Daily limit reached'
+
+          : 'Release the gossip';
+
+  async function handlePublish() {
+
+    if (publishDisabled) return;
+
+    Keyboard.dismiss();
+
+    await onPublish();
+  }
 
   return (
 
@@ -49,12 +133,64 @@ export function MyGossipScreen({
         Give them a reason to ask for context.
       </Text>
 
+      {/* Daily publication counter */}
+
+      <View style={styles.dailyCard}>
+
+        <View style={styles.row}>
+
+          <Text style={styles.description}>
+            Today's publications
+          </Text>
+
+          <Text style={styles.counter}>
+            {dailyCount}
+            {' / '}
+            {GOSSIP_LIMITS.DAILY_POSTS}
+          </Text>
+
+        </View>
+
+        <View style={styles.dailyProgress}>
+
+          {Array.from({
+            length: GOSSIP_LIMITS.DAILY_POSTS,
+          }).map((_, index) => (
+
+            <View
+              key={index}
+              style={[
+                styles.dailySegment,
+                index < dailyCount &&
+                  styles.dailySegmentUsed,
+              ]}
+            />
+
+          ))}
+
+        </View>
+
+        <Text style={styles.caption}>
+
+          {loading
+            ? 'Checking publication availability...'
+            : dailyLimitReached
+              ? 'You can publish again tomorrow.'
+              : `${remainingToday} publication(s) remaining today.`}
+
+        </Text>
+
+      </View>
+
+      {/* Gossip editor */}
+
       <View style={styles.editor}>
 
         <TextInput
           style={styles.input}
           value={draft}
           onChangeText={onDraftChange}
+          editable={!processing}
           multiline
           maxLength={
             GOSSIP_LIMITS.MAX_CHARACTERS
@@ -65,16 +201,16 @@ export function MyGossipScreen({
           accessibilityLabel="Write your gossip"
         />
 
-        <View style={styles.editorFooter}>
+        <View style={styles.row}>
 
-          <Text style={styles.anonymous}>
+          <Text style={styles.caption}>
             Posting anonymously
           </Text>
 
           <Text
             style={[
               styles.counter,
-              remaining <= 20 &&
+              remainingCharacters <= 20 &&
                 styles.counterWarning,
             ]}
           >
@@ -88,45 +224,103 @@ export function MyGossipScreen({
       </View>
 
       <Text style={styles.guidelines}>
-        Keep it anonymous. Avoid sharing names,
-        private information, or identifying
+        Keep it anonymous. Avoid names,
+        private information, and identifying
         details about other people.
       </Text>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: true }}
-        disabled
-        style={styles.publishButton}
+        accessibilityState={{
+          disabled: publishDisabled,
+          busy: processing,
+        }}
+        disabled={publishDisabled}
+        onPress={() => {
+          void handlePublish();
+        }}
+        style={({ pressed }) => [
+
+          styles.publishButton,
+
+          publishDisabled &&
+            styles.disabled,
+
+          pressed &&
+            !publishDisabled &&
+            styles.pressed,
+
+        ]}
       >
 
         <Text style={styles.publishText}>
-          Release the gossip
+          {buttonLabel}
         </Text>
 
       </Pressable>
 
-      <Text style={styles.notice}>
-        Gossip publishing will be enabled in
-        the next development phase.
+      {error && (
+
+        <Text style={styles.error}>
+          {error}
+        </Text>
+
+      )}
+
+      <Text style={styles.caption}>
+        Publications expire after 72 hours.
+        Nearby delivery will be enabled in
+        Phase 7B.
       </Text>
 
       <View style={styles.divider} />
 
-      <Text style={styles.subheading}>
-        Your publications
-      </Text>
+      {/* Persistent publication history */}
 
-      <View style={styles.empty}>
+      <View style={styles.row}>
 
-        <Text style={styles.description}>
-          No publications yet.
+        <Text style={styles.subheading}>
+          Your publications
+        </Text>
+
+        <Text style={styles.counter}>
+          {publications.length}
         </Text>
 
       </View>
 
-    </View>
+      {loading ? (
 
+        <Text style={styles.description}>
+          Loading publications...
+        </Text>
+
+      ) : publications.length === 0 ? (
+
+        <View style={styles.empty}>
+
+          <Text style={styles.description}>
+            No publications yet.
+          </Text>
+
+        </View>
+
+      ) : (
+
+        publications.map(publication => (
+
+          <PublicationCard
+            key={publication.id}
+            publication={publication}
+            processing={processing}
+            onWithdraw={onWithdraw}
+          />
+
+        ))
+
+      )}
+
+    </View>
   );
 }
 
@@ -155,6 +349,29 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
 
+  dailyCard: {
+    backgroundColor: COLORS.surface,
+    padding: SPACING.lg,
+    borderRadius: RADIUS.lg,
+    gap: SPACING.md,
+  },
+
+  dailyProgress: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+
+  dailySegment: {
+    flex: 1,
+    height: 6,
+    borderRadius: RADIUS.round,
+    backgroundColor: COLORS.surfaceElevated,
+  },
+
+  dailySegmentUsed: {
+    backgroundColor: COLORS.primary,
+  },
+
   editor: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
@@ -163,14 +380,14 @@ const styles = StyleSheet.create({
   },
 
   input: {
+    minHeight: 160,
     color: COLORS.text,
     fontSize: FONT_SIZE.message,
     lineHeight: 26,
-    minHeight: 160,
     padding: 0,
   },
 
-  editorFooter: {
+  row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -178,18 +395,20 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
 
-  anonymous: {
-    color: COLORS.textMuted,
-    fontSize: FONT_SIZE.caption,
-  },
-
   counter: {
     color: COLORS.primary,
     fontSize: FONT_SIZE.small,
+    fontWeight: FONT_WEIGHT.semibold,
   },
 
   counterWarning: {
     color: COLORS.warning,
+  },
+
+  caption: {
+    color: COLORS.textSecondary,
+    fontSize: FONT_SIZE.caption,
+    lineHeight: 18,
   },
 
   guidelines: {
@@ -200,31 +419,36 @@ const styles = StyleSheet.create({
 
   publishButton: {
     backgroundColor: COLORS.primary,
-    padding: SPACING.lg,
     borderRadius: RADIUS.md,
-    opacity: 0.4,
+    padding: SPACING.lg,
     minHeight: 48,
     justifyContent: 'center',
   },
 
   publishText: {
     color: COLORS.primaryText,
-    fontWeight: FONT_WEIGHT.bold,
     fontSize: FONT_SIZE.button,
+    fontWeight: FONT_WEIGHT.bold,
     textAlign: 'center',
   },
 
-  notice: {
-    color: COLORS.textMuted,
-    fontSize: FONT_SIZE.caption,
+  disabled: {
+    opacity: 0.4,
+  },
+
+  pressed: {
+    opacity: 0.8,
+  },
+
+  error: {
+    color: COLORS.error,
+    fontSize: FONT_SIZE.small,
     textAlign: 'center',
-    lineHeight: 18,
   },
 
   divider: {
     height: 1,
     backgroundColor: COLORS.border,
-    marginVertical: SPACING.sm,
   },
 
   empty: {

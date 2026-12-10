@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 const DATABASE_NAME = 'context-please.db';
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 
 let databasePromise:
   Promise<SQLite.SQLiteDatabase> | null = null;
@@ -168,6 +168,81 @@ async function initializeDatabase():
 
     console.log(
         'Database migration v2 completed.'
+    );
+    }
+
+    // Migration 3: Local gossip publications.
+    if (currentVersion < 3) {
+
+    await db.withExclusiveTransactionAsync(
+        async transaction => {
+
+        await transaction.execAsync(`
+
+            CREATE TABLE IF NOT EXISTS publications (
+
+            id TEXT PRIMARY KEY NOT NULL,
+
+            content TEXT NOT NULL
+                CHECK (
+                length(content) BETWEEN 1 AND 280
+                ),
+
+            createdAt INTEGER NOT NULL,
+
+            expiresAt INTEGER NOT NULL,
+
+            status TEXT NOT NULL DEFAULT 'published'
+                CHECK (
+                status IN (
+                    'published',
+                    'limit_reached',
+                    'expired',
+                    'withdrawn'
+                )
+                ),
+
+            CHECK (expiresAt > createdAt)
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_publications_created_at
+            ON publications(createdAt DESC);
+
+            CREATE INDEX IF NOT EXISTS
+            idx_publications_status
+            ON publications(status, expiresAt);
+
+
+            CREATE TABLE IF NOT EXISTS
+            publication_recipients (
+
+            publicationId TEXT NOT NULL,
+
+            recipientId TEXT NOT NULL,
+
+            deliveredAt INTEGER NOT NULL,
+
+            PRIMARY KEY (
+                publicationId,
+                recipientId
+            ),
+
+            FOREIGN KEY (publicationId)
+                REFERENCES publications(id)
+                ON DELETE CASCADE
+            );
+
+
+            PRAGMA user_version = 3;
+
+        `);
+
+        }
+    );
+
+    console.log(
+        'Database migration v3 completed.'
     );
     }
 
