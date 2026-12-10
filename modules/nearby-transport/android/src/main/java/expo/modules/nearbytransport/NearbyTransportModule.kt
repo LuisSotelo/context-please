@@ -296,10 +296,15 @@ class NearbyTransportModule : Module() {
                 pendingConnections.add(endpointId)
 
                 // Request the connection automatically.
+                val connectionOptions = ConnectionOptions.Builder()
+                    .setLowPower(true)
+                    .build()
+
                 client.requestConnection(
                     sessionAlias,
                     endpointId,
-                    connectionLifecycleCallback
+                    connectionLifecycleCallback,
+                    connectionOptions
                 ).addOnFailureListener { error ->
 
                     pendingConnections.remove(endpointId)
@@ -358,6 +363,7 @@ class NearbyTransportModule : Module() {
 
             val options = AdvertisingOptions.Builder()
                 .setStrategy(STRATEGY)
+                .setLowPower(true)
                 .build()
 
             client.startAdvertising(
@@ -385,6 +391,7 @@ class NearbyTransportModule : Module() {
 
             val options = DiscoveryOptions.Builder()
                 .setStrategy(STRATEGY)
+                .setLowPower(true)
                 .build()
 
             client.startDiscovery(
