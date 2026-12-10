@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 const DATABASE_NAME = 'context-please.db';
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 let databasePromise:
   Promise<SQLite.SQLiteDatabase> | null = null;
@@ -70,6 +70,105 @@ async function initializeDatabase():
       console.log(
         'Database migration v1 completed.'
       );
+    }
+
+    // Migration 2: Gossip discovery and conversations.
+    if (currentVersion < 2) {
+
+    await db.withExclusiveTransactionAsync(
+        async transaction => {
+
+        await transaction.execAsync(`
+
+            CREATE TABLE IF NOT EXISTS gossips (
+
+            id TEXT PRIMARY KEY NOT NULL,
+
+            content TEXT NOT NULL
+                CHECK (
+                length(content) BETWEEN 1 AND 280
+                ),
+
+            createdAt INTEGER NOT NULL,
+
+            receivedAt INTEGER NOT NULL,
+
+            expiresAt INTEGER NOT NULL,
+
+            CHECK (expiresAt > createdAt)
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_gossips_received_at
+            ON gossips(receivedAt DESC);
+
+            CREATE INDEX IF NOT EXISTS
+            idx_gossips_expires_at
+            ON gossips(expiresAt);
+
+
+            CREATE TABLE IF NOT EXISTS gossip_history (
+
+            gossipId TEXT PRIMARY KEY NOT NULL,
+
+            status TEXT NOT NULL
+                CHECK (
+                status IN (
+                    'unseen',
+                    'dismissed',
+                    'accepted',
+                    'expired',
+                    'evicted'
+                )
+                ),
+
+            updatedAt INTEGER NOT NULL,
+
+            expiresAt INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_gossip_history_expires_at
+            ON gossip_history(expiresAt);
+
+
+            CREATE TABLE IF NOT EXISTS conversations (
+
+            id TEXT PRIMARY KEY NOT NULL,
+
+            gossipId TEXT UNIQUE NOT NULL,
+
+            gossipContent TEXT NOT NULL,
+
+            status TEXT NOT NULL
+                CHECK (
+                status IN (
+                    'pending',
+                    'active',
+                    'closed',
+                    'expired'
+                )
+                ),
+
+            createdAt INTEGER NOT NULL,
+
+            lastActivityAt INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_conversations_status
+            ON conversations(status);
+
+
+            PRAGMA user_version = 2;
+
+        `);
+        }
+    );
+
+    console.log(
+        'Database migration v2 completed.'
+    );
     }
 
     console.log('Local database initialized.');

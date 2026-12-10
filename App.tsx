@@ -16,6 +16,16 @@ import {
   SafeAreaView,
 } from 'react-native-safe-area-context';
 
+import { useDiscovery } from './src/hooks/useDiscovery';
+
+import {
+  seedTestGossips,
+} from './src/dev/gossip.fixtures';
+
+import {
+  GOSSIP_LIMITS,
+} from './src/constants/gossip.constants';
+
 export default function App() {
 
   const {
@@ -29,7 +39,6 @@ export default function App() {
     status,
     peers,
     connectedPeers,
-    receivedMessages,
     storageReady,
     storageError,
     error,
@@ -52,6 +61,25 @@ export default function App() {
       !!storageError
     ));
 
+    const {
+      gossips,
+      conversations,
+      currentGossip,
+      loading: discoveryLoading,
+      processing: discoveryProcessing,
+      error: discoveryError,
+      refresh: refreshDiscovery,
+      accept,
+      dismiss,
+    } = useDiscovery();
+
+    const isInboxFull =
+      conversations.length >=
+      GOSSIP_LIMITS.ACTIVE_CONVERSATIONS;
+
+    const isAcceptDisabled =
+      discoveryProcessing || isInboxFull;
+
   // ========================================
   // Determine the current visual status
   // ========================================
@@ -61,18 +89,24 @@ export default function App() {
     ? 'Initializing identity...'
     : identityError
       ? 'Identity unavailable'
-      : status === 'starting'
-        ? 'Starting Gossip Mode...'
-        : status === 'stopping'
-          ? 'Going invisible...'
-          : status === 'error'
-            ? 'Something went wrong'
-            : gossipMode
-              ? 'Gossip mode enabled'
-              : 'Gossip mode disabled';
+      : storageError
+        ? 'Storage unavailable'
+        : !storageReady
+          ? 'Initializing storage...'
+          : status === 'starting'
+            ? 'Starting Gossip Mode...'
+            : status === 'stopping'
+              ? 'Going invisible...'
+              : status === 'error'
+                ? 'Something went wrong'
+                : gossipMode
+                  ? 'Gossip mode enabled'
+                  : 'Gossip mode disabled';
 
 const indicatorColor =
-  identityError || status === 'error'
+  identityError ||
+  storageError ||
+  status === 'error'
     ? '#f87171'
     : isBusy
       ? '#fbbf24'
@@ -85,15 +119,19 @@ const statusDescription =
     ? 'Preparing your local identity...'
     : identityError
       ? 'Unable to initialize your local identity.'
-      : status === 'starting'
-        ? 'Starting nearby discovery...'
-        : status === 'stopping'
-          ? 'Stopping nearby discovery...'
-          : status === 'error'
-            ? 'Unable to start nearby discovery.'
-            : gossipMode
-              ? `${peers.length} nearby device(s)`
-              : 'You are currently invisible.';
+      : storageError
+        ? 'A local storage error occurred.'
+        : !storageReady
+          ? 'Preparing your local database...'
+          : status === 'starting'
+            ? 'Starting nearby discovery...'
+            : status === 'stopping'
+              ? 'Stopping nearby discovery...'
+              : status === 'error'
+                ? 'Unable to start nearby discovery.'
+                : gossipMode
+                  ? `${peers.length} nearby device(s)`
+                  : 'You are currently invisible.';
 
   return (
     <SafeAreaProvider>
@@ -101,6 +139,12 @@ const statusDescription =
       <SafeAreaView style={styles.container}>
 
         <StatusBar barStyle="light-content" />
+
+        <ScrollView
+          style={styles.screen}
+          contentContainerStyle={styles.screenContent}
+          showsVerticalScrollIndicator={false}
+        >
 
         {/* Application header */}
 
@@ -191,7 +235,9 @@ const statusDescription =
                   ? 'Go invisible'
                   : !identityReady
                     ? 'Identity unavailable'
-                    : 'Find some gossip'}
+                    : !storageReady || storageError
+                      ? 'Storage unavailable'
+                      : 'Find some gossip'}
             </Text>
 
           </Pressable>
@@ -200,92 +246,178 @@ const statusDescription =
 
         {/* Inbox header */}
 
-        <View style={styles.inboxHeader}>
+        
+      <View style={styles.inboxHeader}>
 
-          <Text style={styles.heading}>
-            Your gossip
+        <Text style={styles.heading}>
+          Discover
+        </Text>
+
+        <Text style={styles.counter}>
+          {gossips.length} / {GOSSIP_LIMITS.DISCOVERY_QUEUE}
+        </Text>
+
+      </View>
+
+      <View style={styles.inbox}>
+
+        {discoveryLoading ? (
+
+          <Text style={styles.description}>
+            Loading gossips...
           </Text>
 
-          <Text style={styles.counter}>
-            {receivedMessages.length} / 10
-          </Text>
+        ) : currentGossip ? (
 
-        </View>
+          <View style={styles.discoveryCard}>
 
-        {/* Gossip inbox */}
+            <Text style={styles.messageSender}>
+              Overheard nearby · Anonymous
+            </Text>
 
-        <View style={styles.inbox}>
+            <Text style={styles.gossipContent}>
+              {currentGossip.content}
+            </Text>
 
-          {receivedMessages.length === 0 ? (
+            
+          <View style={styles.decisionRow}>
 
-            // Empty inbox
-
-            <View style={styles.empty}>
-
-              <Text style={styles.emptyTitle}>
-                Nothing suspicious... yet.
-              </Text>
-
-              <Text style={styles.description}>
-                Cross paths with someone to discover a story.
-              </Text>
-
-            </View>
-
-          ) : (
-
-            // Received messages
-
-            <ScrollView
-              style={styles.messageList}
-              contentContainerStyle={
-                styles.messageListContent
-              }
-              showsVerticalScrollIndicator={false}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: discoveryProcessing,
+                busy: discoveryProcessing,
+              }}
+              style={({ pressed }) => [
+                styles.dismissButton,
+                discoveryProcessing &&
+                  styles.buttonDisabled,
+                pressed &&
+                  !discoveryProcessing &&
+                  styles.buttonPressed,
+              ]}
+              disabled={discoveryProcessing}
+              onPress={() => {
+                void dismiss(currentGossip.id);
+              }}
             >
-          
-            {receivedMessages.map(message => (
 
-              <View
-                key={message.id}
-                style={styles.messageCard}
-              >
+              <Text style={styles.dismissText}>
+                Pass
+              </Text>
 
-                <Text style={styles.messageSender}>
-                  Anonymous · Test message
-                </Text>
+            </Pressable>
 
-                <Text style={styles.messageText}>
-                  {message.content}
-                </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: isAcceptDisabled,
+                busy: discoveryProcessing,
+              }}
+              style={({ pressed }) => [
+                styles.acceptButton,
+                isAcceptDisabled &&
+                  styles.buttonDisabled,
+                pressed &&
+                  !isAcceptDisabled &&
+                  styles.buttonPressed,
+              ]}
+              disabled={isAcceptDisabled}
+              onPress={() => {
+                void accept(currentGossip.id);
+              }}
+            >
 
-                <Text style={styles.messageDate}>
-                  {new Date(
-                    message.receivedAt
-                  ).toLocaleString()}
-                </Text>
+              <Text style={styles.buttonText}>
+                {isInboxFull
+                  ? 'Inbox full'
+                  : 'Context please!'}
+              </Text>
 
-              </View>
+            </Pressable>
 
-            ))}
+          </View>
 
 
-            </ScrollView>
+          </View>
 
-          )}
+        ) : (
 
-        </View>
+          <View style={styles.empty}>
+
+            <Text style={styles.emptyTitle}>
+              You're all caught up.
+            </Text>
+
+            <Text style={styles.description}>
+              Cross paths with someone new.
+            </Text>
+
+          </View>
+        )}
+
+        {discoveryError && (
+
+          <Text style={styles.errorText}>
+            {discoveryError}
+          </Text>
+
+        )}
+
+        <Text style={styles.description}>
+          Conversations: {conversations.length} /{' '}
+          {GOSSIP_LIMITS.ACTIVE_CONVERSATIONS}
+        </Text>
+
+        {__DEV__ && (
+
+          <Pressable
+            style={styles.button}
+            onPress={async () => {
+
+              try {
+
+                await seedTestGossips();
+
+                await refreshDiscovery();
+
+              } catch (err) {
+
+                console.error(
+                  'Failed to seed test gossips:',
+                  err
+                );
+              }
+            }}
+          >
+
+            <Text style={styles.buttonText}>
+              Generate test gossips
+            </Text>
+
+          </Pressable>
+        )}
+
+      </View>
+
+
+        </ScrollView>
 
         {/* Application footer */}
+
+      <View style={styles.footerContainer}>
 
         {deviceId && (
           <Text style={styles.identityDebug}>
             Local identity: {deviceId.slice(0, 8)}
           </Text>
         )}
+
         <Text style={styles.footer}>
-          Experimental build — v0.5.0-alpha
+          Experimental build — v0.5.1-alpha
         </Text>
+
+      </View>
 
       </SafeAreaView>
 
@@ -302,7 +434,18 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#141419',
-    padding: 24,
+  },
+
+  screen: {
+    flex: 1,
+  },
+
+  screenContent: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 24,
+    gap: 20,
   },
 
   logo: {
@@ -316,14 +459,14 @@ const styles = StyleSheet.create({
     color: '#a1a1aa',
     fontSize: 14,
     marginTop: 6,
-    marginBottom: 32,
   },
 
   card: {
     backgroundColor: '#24232d',
-    padding: 24,
+    padding: 20,
     borderRadius: 20,
     alignItems: 'center',
+    flexShrink: 0,
   },
 
   indicator: {
@@ -389,8 +532,11 @@ const styles = StyleSheet.create({
   inboxHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 32,
     alignItems: 'center',
+  },
+
+  header: {
+    width: '100%',
   },
 
   heading: {
@@ -405,12 +551,17 @@ const styles = StyleSheet.create({
   },
 
   inbox: {
-    flex: 1,
-    marginTop: 16,
+    width: '100%',
+    gap: 16,
+  },
+
+  section: {
+    width: '100%',
+    gap: 12,
   },
 
   empty: {
-    flex: 1,
+    minHeight: 160,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
@@ -424,53 +575,80 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  messageList: {
-    flex: 1,
-    width: '100%',
-  },
-
-  messageListContent: {
-    paddingBottom: 16,
-  },
-
-  messageCard: {
-    backgroundColor: '#24232d',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-  },
-
   messageSender: {
     color: '#a1a1aa',
     fontSize: 12,
     marginBottom: 8,
   },
 
-  messageText: {
-    color: '#ffffff',
-    fontSize: 16,
-    lineHeight: 24,
-  },
-
   footer: {
     color: '#71717a',
     fontSize: 12,
     textAlign: 'center',
-    marginTop: 12,
-    marginBottom: 12,
   },
 
   identityDebug: {
     color: '#71717a',
     fontSize: 11,
     textAlign: 'center',
-    marginTop: 8,
   },
 
-  messageDate: {
-    color: '#71717a',
-    fontSize: 11,
-    marginTop: 10,
+  discoveryCard: {
+    backgroundColor: '#24232d',
+    borderRadius: 20,
+    padding: 20,
+    width: '100%',
+    minHeight: 220,
+    justifyContent: 'space-between',
+    gap: 20,
+  },
+
+  gossipContent: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '600',
+    lineHeight: 30,
+  },
+
+  decisionRow: {
+    flexDirection: 'row',
+    width: '100%',
+    gap: 12,
+  },
+
+  dismissButton: {
+    flex: 1,
+    minHeight: 48,
+    backgroundColor: '#392832',
+    padding: 12,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  dismissText: {
+    color: '#fb7185',
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+
+  acceptButton: {
+    flex: 1,
+    minHeight: 48,
+    backgroundColor: '#c4b0f8',
+    padding: 12,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  footerContainer: {
+    flexShrink: 0,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#24232d',
+    gap: 6,
   },
 
 });
