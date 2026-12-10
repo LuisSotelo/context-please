@@ -1,5 +1,6 @@
 
 import { useNearby } from './src/hooks/useNearby';
+import { useIdentity } from './src/hooks/useIdentity';
 
 import {
   StyleSheet,
@@ -18,6 +19,13 @@ import {
 export default function App() {
 
   const {
+    deviceId,
+    loading: identityLoading,
+    error: identityError,
+    isReady: identityReady,
+  } = useIdentity();
+
+  const {
     status,
     peers,
     connectedPeers,
@@ -29,43 +37,55 @@ export default function App() {
   } = useNearby();
 
   const isBusy =
+    identityLoading ||
     status === 'starting' ||
     status === 'stopping';
+
+  const isButtonDisabled =
+    isBusy || (!gossipMode && !identityReady);
 
   // ========================================
   // Determine the current visual status
   // ========================================
 
   const statusLabel =
-    status === 'starting'
-      ? 'Starting Gossip Mode...'
-      : status === 'stopping'
-        ? 'Going invisible...'
-        : status === 'error'
-          ? 'Something went wrong'
-          : gossipMode
-            ? 'Gossip mode enabled'
-            : 'Gossip mode disabled';
+  identityLoading
+    ? 'Initializing identity...'
+    : identityError
+      ? 'Identity unavailable'
+      : status === 'starting'
+        ? 'Starting Gossip Mode...'
+        : status === 'stopping'
+          ? 'Going invisible...'
+          : status === 'error'
+            ? 'Something went wrong'
+            : gossipMode
+              ? 'Gossip mode enabled'
+              : 'Gossip mode disabled';
 
-  const indicatorColor =
-    status === 'error'
-      ? '#f87171'
-      : isBusy
-        ? '#fbbf24'
-        : gossipMode
-          ? '#4ade80'
-          : '#71717a';
+const indicatorColor =
+  identityError || status === 'error'
+    ? '#f87171'
+    : isBusy
+      ? '#fbbf24'
+      : gossipMode
+        ? '#4ade80'
+        : '#71717a';
 
-  const statusDescription =
-    status === 'starting'
-      ? 'Starting nearby discovery...'
-      : status === 'stopping'
-        ? 'Stopping nearby discovery...'
-        : status === 'error'
-          ? 'Unable to start nearby discovery.'
-          : gossipMode
-            ? `${peers.length} nearby device(s)`
-            : 'You are currently invisible.';
+const statusDescription =
+  identityLoading
+    ? 'Preparing your local identity...'
+    : identityError
+      ? 'Unable to initialize your local identity.'
+      : status === 'starting'
+        ? 'Starting nearby discovery...'
+        : status === 'stopping'
+          ? 'Stopping nearby discovery...'
+          : status === 'error'
+            ? 'Unable to start nearby discovery.'
+            : gossipMode
+              ? `${peers.length} nearby device(s)`
+              : 'You are currently invisible.';
 
   return (
     <SafeAreaProvider>
@@ -105,6 +125,12 @@ export default function App() {
             {statusDescription}
           </Text>
 
+          {identityError && (
+            <Text style={styles.errorText}>
+              Identity initialization failed: {identityError}
+            </Text>
+          )}
+
           {/* Connection counter */}
 
           {gossipMode && (
@@ -126,15 +152,15 @@ export default function App() {
           <Pressable
             accessibilityRole="button"
             accessibilityState={{
-              disabled: isBusy,
+              disabled: isButtonDisabled,
               busy: isBusy,
             }}
             style={({ pressed }) => [
               styles.button,
-              isBusy && styles.buttonDisabled,
-              pressed && styles.buttonPressed,
+              isButtonDisabled && styles.buttonDisabled,
+              pressed && !isButtonDisabled && styles.buttonPressed,
             ]}
-            disabled={isBusy}
+            disabled={isButtonDisabled}
             onPress={() => {
               if (gossipMode) {
                 stop();
@@ -149,7 +175,9 @@ export default function App() {
                 ? 'Please wait...'
                 : gossipMode
                   ? 'Go invisible'
-                  : 'Find some gossip'}
+                  : !identityReady
+                    ? 'Identity unavailable'
+                    : 'Find some gossip'}
             </Text>
 
           </Pressable>
@@ -231,8 +259,13 @@ export default function App() {
 
         {/* Application footer */}
 
+        {deviceId && (
+          <Text style={styles.identityDebug}>
+            Local identity: {deviceId.slice(0, 8)}
+          </Text>
+        )}
         <Text style={styles.footer}>
-          Experimental build — v0.3.0-alpha
+          Experimental build — v0.4.0-alpha
         </Text>
 
       </SafeAreaView>
@@ -406,6 +439,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 12,
     marginBottom: 12,
+  },
+
+  identityDebug: {
+    color: '#71717a',
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: 8,
   },
 
 });
