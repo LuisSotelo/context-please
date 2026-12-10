@@ -137,16 +137,12 @@ export function DiscoverScreen({
       ) : currentGossip ? (
 
         <GossipCard
-          key={currentGossip.id}
-          gossip={currentGossip}
-          processing={processing || seeding}
-          inboxFull={inboxFull}
-          onAccept={id => {
-            void onAccept(id);
-          }}
-          onDismiss={id => {
-            void onDismiss(id);
-          }}
+        key={currentGossip.id}
+        gossip={currentGossip}
+        processing={processing || seeding}
+        inboxFull={inboxFull}
+        onAccept={onAccept}
+        onDismiss={onDismiss}
         />
 
       ) : (
