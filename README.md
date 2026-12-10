@@ -314,9 +314,9 @@ The prototype will initially support foreground discovery only. Radio range and 
 - [x] Initialise Expo and TypeScript project
 - [x] Create the initial interface and simulated Gossip Mode
 - [x] Create and validate the local Android TypeScript/Kotlin bridge
-- [ ] Implement nearby device discovery
-- [ ] Exchange a Hello World message between two physical phones without internet
-- [ ] Implement anonymous conversation identities
+- [x] Implement nearby device discovery
+- [x] Exchange a Hello World message between two physical phones without internet
+- [x] Implement anonymous conversation identities
 - [ ] Implement SQLite persistence and a pending reply queue
 - [ ] Implement the ten-slot inbox, publishing limits and expiry
 - [ ] Implement encounter-based delivery and acknowledgements
