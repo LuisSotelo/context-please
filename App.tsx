@@ -51,6 +51,10 @@ import {
   MyGossipScreen,
 } from './src/screens/MyGossipScreen';
 
+import {
+  usePublications,
+} from './src/hooks/usePublications';
+
 export default function App() {
   const [activeTab, setActiveTab] =
     useState<AppTab>('discover');
@@ -86,6 +90,17 @@ export default function App() {
     accept,
     dismiss,
   } = useDiscovery();
+
+  const {
+    publications,
+    dailyCount,
+    remainingToday,
+    loading: publicationsLoading,
+    processing: publicationsProcessing,
+    error: publicationsError,
+    publish,
+    withdraw,
+  } = usePublications();
 
   // ========================================
   // Application readiness
@@ -220,7 +235,15 @@ export default function App() {
 
           <MyGossipScreen
             draft={gossipDraft}
+            publications={publications}
+            dailyCount={dailyCount}
+            remainingToday={remainingToday}
+            loading={publicationsLoading}
+            processing={publicationsProcessing}
+            error={publicationsError}
             onDraftChange={setGossipDraft}
+            onPublish={handlePublishGossip}
+            onWithdraw={withdraw}
           />
 
         );
@@ -231,6 +254,22 @@ export default function App() {
     }
   }
 
+  async function handlePublishGossip() {
+
+    const submittedDraft = gossipDraft;
+
+    const success =
+      await publish(submittedDraft);
+
+    if (success) {
+
+      setGossipDraft(current =>
+        current === submittedDraft
+          ? ''
+          : current
+      );
+    }
+  }
 
   // ========================================
   // Application layout
@@ -285,7 +324,7 @@ export default function App() {
 
         <Footer
           deviceId={deviceId}
-          version="v0.6.2-alpha"
+          version="v0.7.0-alpha"
         />
 
       </SafeAreaView>

@@ -19,21 +19,16 @@ import type {
   Conversation,
 } from '../types/gossip.types';
 
-// Serialize discovery operations.
-let operationQueue: Promise<unknown> =
-  Promise.resolve();
+import {
+  enqueueDatabaseWrite,
+} from '../services/database/writeQueue';
 
+// Serialize discovery operations.
 function enqueue<T>(
   operation: () => Promise<T>
 ): Promise<T> {
 
-  const result =
-    operationQueue.then(operation);
-
-  operationQueue =
-    result.catch(() => {});
-
-  return result;
+  return enqueueDatabaseWrite(operation);
 }
 
 // ========================================

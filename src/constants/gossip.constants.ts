@@ -29,6 +29,9 @@ export const GOSSIP_EXPIRATION = {
   // Temporary discovery card lifetime.
   DISCOVERY: 72 * HOUR,
 
+// Keep the gossip alive for 72 hours
+  PUBLICATION: 72 * HOUR,
+
   // Maximum time waiting for a response.
   UNANSWERED: 72 * HOUR,
 
