@@ -32,7 +32,35 @@ export type GossipAckPacket = {
   gossipId: string;
 };
 
+export type ContextRequestPacket = {
+
+  version: 1;
+
+  type: 'context_request';
+
+  requestId: string;
+
+  gossipId: string;
+
+  createdAt: number;
+
+  expiresAt: number;
+};
+
+export type ContextRequestAckPacket = {
+
+  version: 1;
+
+  type: 'context_request_ack';
+
+  requestId: string;
+
+  accepted: boolean;
+};
+
 export type ProtocolPacket =
   | HelloPacket
   | GossipPacket
-  | GossipAckPacket;
+  | GossipAckPacket
+  | ContextRequestPacket
+  | ContextRequestAckPacket;

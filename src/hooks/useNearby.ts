@@ -41,6 +41,8 @@ type UseNearbyOptions = {
   onDiscoveryChanged?: () => void;
 
   onPublicationsChanged?: () => void;
+
+  onContextRequestsChanged?: () => void;
 };
 
 export function useNearby(
@@ -93,16 +95,26 @@ export function useNearby(
     useRef<GossipExchangeService | null>(null);
 
   if (!exchangeRef.current) {
+
     exchangeRef.current =
       new GossipExchangeService({
+
         onDiscoveryChanged: () => {
+
           callbacksRef.current
             .onDiscoveryChanged?.();
         },
 
         onPublicationsChanged: () => {
+
           callbacksRef.current
             .onPublicationsChanged?.();
+        },
+
+        onContextRequestsChanged: () => {
+          
+          callbacksRef.current
+            .onContextRequestsChanged?.();
         },
       });
   }

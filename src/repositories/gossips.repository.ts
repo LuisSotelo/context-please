@@ -120,21 +120,23 @@ export function receiveGossip(
 
         // Insert the gossip.
         await transaction.runAsync(
-          `
+        `
             INSERT INTO gossips (
-              id,
-              content,
-              createdAt,
-              receivedAt,
-              expiresAt
+            id,
+            content,
+            createdAt,
+            receivedAt,
+            expiresAt,
+            authorRoutingId
             )
-            VALUES (?, ?, ?, ?, ?)
-          `,
-          gossip.id,
-          gossip.content.trim(),
-          gossip.createdAt,
-          now,
-          expiresAt
+            VALUES (?, ?, ?, ?, ?, ?)
+        `,
+        gossip.id,
+        gossip.content.trim(),
+        gossip.createdAt,
+        now,
+        expiresAt,
+        gossip.authorRoutingId ?? null
         );
 
         // Register it in the encounter history.
@@ -274,6 +276,26 @@ export function decideGossip(
         // Swipe right: create a conversation.
         if (decision === 'accepted') {
 
+          await transaction.runAsync(
+            `
+                UPDATE conversations
+                SET status = 'expired',
+                    requestStatus = 'expired'
+                WHERE
+                (
+                    status = 'pending'
+                    AND createdAt <= ?
+                )
+                OR
+                (
+                    status = 'active'
+                    AND lastActivityAt <= ?
+                )
+            `,
+            now - GOSSIP_EXPIRATION.UNANSWERED,
+            now - GOSSIP_EXPIRATION.INACTIVITY
+            );
+
           const count =
             await transaction.getFirstAsync<{
               total: number;
@@ -297,24 +319,30 @@ export function decideGossip(
             return;
           }
 
-          await transaction.runAsync(
+            await transaction.runAsync(
             `
-              INSERT INTO conversations (
+                INSERT INTO conversations (
                 id,
                 gossipId,
                 gossipContent,
                 status,
                 createdAt,
-                lastActivityAt
-              )
-              VALUES (?, ?, ?, 'pending', ?, ?)
+                lastActivityAt,
+                authorRoutingId,
+                requestStatus
+                )
+                VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)
             `,
             Crypto.randomUUID(),
             gossip.id,
             gossip.content,
             now,
-            now
-          );
+            now,
+            gossip.authorRoutingId ?? null,
+            gossip.authorRoutingId
+                ? 'queued'
+                : 'unavailable'
+            );
         }
 
         // Remember the user's decision.
@@ -351,8 +379,10 @@ export function decideGossip(
 // Retrieve active conversations
 // ========================================
 
-export function getConversations():
+export async function getConversations():
   Promise<Conversation[]> {
+
+  await expireConversations();
 
   return enqueue(async () => {
 
@@ -371,3 +401,43 @@ export function getConversations():
     );
   });
 }
+
+
+export async function expireConversations():
+  Promise<void> {
+
+  return enqueue(async () => {
+
+    const db = await getDatabase();
+
+    const now = Date.now();
+
+    await db.runAsync(
+      `
+        UPDATE conversations
+
+        SET status = 'expired',
+            requestStatus = 'expired'
+
+        WHERE
+          (
+            status = 'pending'
+
+            AND createdAt <= ?
+          )
+
+          OR
+
+          (
+            status = 'active'
+
+            AND lastActivityAt <= ?
+          )
+      `,
+      now - GOSSIP_EXPIRATION.UNANSWERED,
+      now - GOSSIP_EXPIRATION.INACTIVITY
+    );
+
+  });
+}
+

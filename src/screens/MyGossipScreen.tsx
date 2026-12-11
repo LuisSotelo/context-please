@@ -32,6 +32,14 @@ import {
   FONT_WEIGHT,
 } from '../theme/typography';
 
+import {
+  ContextRequestCard,
+} from '../components/ContextRequestCard';
+
+import type {
+  IncomingContextRequest,
+} from '../types/context.types';
+
 type MyGossipScreenProps = {
 
   draft: string;
@@ -53,6 +61,12 @@ type MyGossipScreenProps = {
   onPublish: () => Promise<void>;
 
   onWithdraw: (id: string) => Promise<void>;
+
+  contextRequests: IncomingContextRequest[];
+
+  contextRequestsLoading: boolean;
+
+  contextRequestsError: string | null;
 };
 
 export function MyGossipScreen({
@@ -76,6 +90,12 @@ export function MyGossipScreen({
   onPublish,
 
   onWithdraw,
+
+  contextRequests,
+
+  contextRequestsLoading,
+
+  contextRequestsError
 
 }: MyGossipScreenProps) {
 
@@ -274,6 +294,57 @@ export function MyGossipScreen({
       </Text>
 
       <View style={styles.divider} />
+
+
+    {/* Incoming context requests */}
+
+    <View style={styles.row}>
+
+    <Text style={styles.subheading}>
+        Context requests
+    </Text>
+
+    <Text style={styles.counter}>
+        {contextRequests.length}
+    </Text>
+
+    </View>
+
+    {contextRequestsError && (
+
+    <Text style={styles.error}>
+        {contextRequestsError}
+    </Text>
+
+    )}
+
+    {contextRequestsLoading ? (
+
+    <Text style={styles.caption}>
+        Loading context requests...
+    </Text>
+
+    ) : contextRequests.length === 0 ? (
+
+    <Text style={styles.caption}>
+        Nobody has asked for context yet.
+    </Text>
+
+    ) : (
+
+    contextRequests.map(request => (
+
+        <ContextRequestCard
+        key={request.id}
+        request={request}
+        />
+
+    ))
+
+    )}
+
+    <View style={styles.divider} />
+
 
       {/* Persistent publication history */}
 

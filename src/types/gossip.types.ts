@@ -1,3 +1,6 @@
+import type {
+  ContextRequestStatus,
+} from './context.types';
 
 export type GossipStatus =
   | 'unseen'
@@ -22,6 +25,8 @@ export type IncomingGossip = {
   createdAt: number;
 
   expiresAt: number;
+
+  authorRoutingId?: string | null;
 };
 
 /**
@@ -80,4 +85,8 @@ export type Conversation = {
   createdAt: number;
 
   lastActivityAt: number;
+
+  authorRoutingId: string | null;
+
+  requestStatus: ContextRequestStatus;
 };

@@ -1,3 +1,8 @@
+import {
+  getQueuedRequestsForPeer,
+  receiveContextRequest,
+  confirmContextRequest,
+} from '../../repositories/context.repository';
 
 import NearbyTransport from
   '../../../modules/nearby-transport';
@@ -36,6 +41,8 @@ type ExchangeCallbacks = {
   onDiscoveryChanged: () => void;
 
   onPublicationsChanged: () => void;
+
+  onContextRequestsChanged: () => void;
 };
 
 export class GossipExchangeService {
@@ -66,44 +73,59 @@ export class GossipExchangeService {
     );
   }
 
+  private async sendHello(
+    endpointId: string
+    ): Promise<void> {
+
+    const session =
+        this.peers.get(endpointId);
+
+    if (!session) return;
+
+    const localId =
+        await getRoutingIdentity();
+
+    if (
+        this.peers.get(endpointId) !== session
+    ) {
+        return;
+    }
+
+    await this.send(endpointId, {
+
+        version: 1,
+
+        type: 'hello',
+
+        peerId: localId,
+
+    });
+    }
+
   // ========================================
   // Connection lifecycle
   // ========================================
 
   async onConnected(
     endpointId: string
-  ): Promise<void> {
+    ): Promise<void> {
 
     if (this.peers.has(endpointId)) {
-      return;
+        return;
     }
 
     const session: PeerSession = {
-      peerId: null,
-      syncing: false,
+
+        peerId: null,
+
+        syncing: false,
+
     };
 
     this.peers.set(endpointId, session);
 
-    const localId =
-      await getRoutingIdentity();
-
-    if (
-      this.peers.get(endpointId) !== session
-    ) {
-      return;
+    await this.sendHello(endpointId);
     }
-
-    await this.send(endpointId, {
-
-      version: 1,
-
-      type: 'hello',
-
-      peerId: localId,
-
-    });
-  }
 
   onDisconnected(endpointId: string) {
 
@@ -175,6 +197,49 @@ export class GossipExchangeService {
         });
       }
 
+        if (
+        this.peers.get(endpointId) !== session
+        ) {
+        return;
+        }
+
+        // Retrieve queued requests intended
+        // exclusively for this participant.
+        const requests =
+        await getQueuedRequestsForPeer(
+            session.peerId
+        );
+
+        for (const request of requests) {
+
+        if (
+            this.peers.get(endpointId) !== session
+        ) {
+            break;
+        }
+
+        if (request.expiresAt <= Date.now()) {
+            continue;
+        }
+
+        await this.send(endpointId, {
+
+            version: 1,
+
+            type: 'context_request',
+
+            requestId: request.id,
+
+            gossipId: request.gossipId,
+
+            createdAt: request.createdAt,
+
+            expiresAt: request.expiresAt,
+
+        });
+        }
+
+
     } finally {
 
       session.syncing = false;
@@ -184,26 +249,41 @@ export class GossipExchangeService {
   async syncAll(): Promise<void> {
 
     const endpoints =
-      Array.from(this.peers.keys());
+        Array.from(this.peers.keys());
 
     const results = await Promise.allSettled(
 
-      endpoints.map(endpointId =>
-        this.syncPeer(endpointId)
-      )
+        endpoints.map(async endpointId => {
+
+        const session =
+            this.peers.get(endpointId);
+
+        if (!session) return;
+
+        await this.sendHello(endpointId);
+
+        if (
+            this.peers.get(endpointId) !== session
+        ) {
+            return;
+        }
+
+        await this.syncPeer(endpointId);
+
+        })
     );
 
     for (const result of results) {
 
-      if (result.status === 'rejected') {
+        if (result.status === 'rejected') {
 
         console.warn(
-          'Peer synchronization failed:',
-          result.reason
+            'Peer synchronization failed:',
+            result.reason
         );
-      }
+        }
     }
-  }
+    }
 
   // ========================================
   // Process incoming protocol packets
@@ -253,9 +333,15 @@ export class GossipExchangeService {
           return;
         }
 
+        const firstHandshake =
+        session.peerId === null;
+
         session.peerId = packet.peerId;
 
+        if (firstHandshake) {
+
         await this.syncPeer(endpointId);
+        }
 
         break;
       }
@@ -275,6 +361,8 @@ export class GossipExchangeService {
           createdAt: packet.createdAt,
 
           expiresAt: packet.expiresAt,
+
+          authorRoutingId: session.peerId,
 
         });
 
@@ -327,6 +415,78 @@ export class GossipExchangeService {
 
         break;
       }
+
+        case 'context_request': {
+
+        if (!session.peerId) return;
+
+        const result =
+            await receiveContextRequest({
+
+            id: packet.requestId,
+
+            gossipId: packet.gossipId,
+
+            requesterRoutingId: session.peerId,
+
+            createdAt: packet.createdAt,
+
+            expiresAt: packet.expiresAt,
+
+            });
+
+        if (result === 'inserted') {
+
+            this.callbacks.onContextRequestsChanged();
+        }
+
+        if (
+            this.peers.get(endpointId) !== session
+        ) {
+            return;
+        }
+
+        await this.send(endpointId, {
+
+            version: 1,
+
+            type: 'context_request_ack',
+
+            requestId: packet.requestId,
+
+            accepted:
+
+            result === 'inserted' ||
+
+            result === 'duplicate',
+
+        });
+
+        break;
+        }
+
+        case 'context_request_ack': {
+
+        if (!session.peerId) return;
+
+        const confirmed =
+            await confirmContextRequest(
+
+            packet.requestId,
+
+            session.peerId,
+
+            packet.accepted
+            );
+
+        if (confirmed) {
+
+            this.callbacks.onDiscoveryChanged();
+        }
+
+        break;
+        }
+
     }
   }
 }

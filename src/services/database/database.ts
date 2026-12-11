@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 const DATABASE_NAME = 'context-please.db';
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 5;
 
 let databasePromise:
   Promise<SQLite.SQLiteDatabase> | null = null;
@@ -275,6 +275,93 @@ async function initializeDatabase():
         'Database migration v4 completed.'
     );
     }
+
+    // Migration 5: Persistent context requests.
+    if (currentVersion < 5) {
+
+    await db.withExclusiveTransactionAsync(
+        async transaction => {
+
+        await transaction.execAsync(`
+
+            ALTER TABLE gossips
+            ADD COLUMN authorRoutingId TEXT;
+
+            ALTER TABLE conversations
+            ADD COLUMN authorRoutingId TEXT;
+
+            ALTER TABLE conversations
+            ADD COLUMN requestStatus TEXT NOT NULL
+            DEFAULT 'unavailable'
+            CHECK (
+                requestStatus IN (
+                'unavailable',
+                'queued',
+                'delivered',
+                'rejected',
+                'expired'
+                )
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_conversations_author
+            ON conversations(
+            authorRoutingId,
+            requestStatus
+            );
+
+
+            CREATE TABLE IF NOT EXISTS context_requests (
+
+            id TEXT PRIMARY KEY NOT NULL,
+
+            gossipId TEXT NOT NULL,
+
+            requesterRoutingId TEXT NOT NULL,
+
+            createdAt INTEGER NOT NULL,
+
+            receivedAt INTEGER NOT NULL,
+
+            expiresAt INTEGER NOT NULL,
+
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (
+                status IN (
+                    'pending',
+                    'answered',
+                    'declined',
+                    'expired'
+                )
+                ),
+
+            UNIQUE (
+                gossipId,
+                requesterRoutingId
+            ),
+
+            FOREIGN KEY (gossipId)
+                REFERENCES publications(id)
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_context_requests_status
+            ON context_requests(
+            status,
+            expiresAt
+            );
+
+            PRAGMA user_version = 5;
+
+        `);
+        }
+    );
+
+    console.log(
+        'Database migration v5 completed.'
+    );
+    }
+
 
     console.log('Local database initialized.');
 

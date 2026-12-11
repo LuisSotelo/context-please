@@ -25,6 +25,30 @@ import {
   FONT_WEIGHT,
 } from '../theme/typography';
 
+import type {
+  ContextRequestStatus,
+} from '../types/context.types';
+
+const REQUEST_LABELS:
+  Record<ContextRequestStatus, string> = {
+
+    unavailable:
+      'Author routing unavailable',
+
+    queued:
+      'Waiting to cross paths again',
+
+    delivered:
+      'Request delivered · Awaiting reply',
+
+    rejected:
+      'Context request unavailable',
+
+    expired:
+      'Request expired',
+
+  };
+
 type InboxScreenProps = {
   conversations: Conversation[];
   loading: boolean;
@@ -122,20 +146,26 @@ export function InboxScreen({
             </Text>
 
             <Text
-              style={[
+            style={[
                 styles.status,
                 {
-                  color:
+                color:
                     conversation.status === 'active'
-                      ? COLORS.success
-                      : COLORS.warning,
+                    ? COLORS.success
+                    : conversation.requestStatus === 'delivered'
+                        ? COLORS.primary
+                        : COLORS.warning,
                 },
-              ]}
+            ]}
             >
 
-              {conversation.status === 'pending'
-                ? 'Context request pending locally'
-                : 'Conversation active'}
+            {conversation.status === 'active'
+
+                ? 'Conversation active'
+
+                : REQUEST_LABELS[
+                    conversation.requestStatus
+                ]}
 
             </Text>
 
