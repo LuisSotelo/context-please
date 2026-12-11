@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 const DATABASE_NAME = 'context-please.db';
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 
 let databasePromise:
   Promise<SQLite.SQLiteDatabase> | null = null;
@@ -243,6 +243,36 @@ async function initializeDatabase():
 
     console.log(
         'Database migration v3 completed.'
+    );
+    }
+
+    // Migration 4: Recipient delivery reservations.
+    if (currentVersion < 4) {
+
+    await db.withExclusiveTransactionAsync(
+        async transaction => {
+
+        await transaction.execAsync(`
+
+            ALTER TABLE publication_recipients
+
+            ADD COLUMN status TEXT NOT NULL
+            DEFAULT 'delivered'
+            CHECK (
+                status IN (
+                'reserved',
+                'delivered'
+                )
+            );
+
+            PRAGMA user_version = 4;
+
+        `);
+        }
+    );
+
+    console.log(
+        'Database migration v4 completed.'
     );
     }
 

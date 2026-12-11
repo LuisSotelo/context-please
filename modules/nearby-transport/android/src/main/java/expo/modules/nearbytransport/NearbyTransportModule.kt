@@ -20,6 +20,8 @@ class NearbyTransportModule : Module() {
         private val STRATEGY = Strategy.P2P_CLUSTER
 
         private const val MAX_CONNECTIONS = 3
+
+        private const val MAX_PACKET_BYTES = 4096
     }
 
     private val client by lazy {
@@ -33,40 +35,6 @@ class NearbyTransportModule : Module() {
 
     private val pendingConnections = mutableSetOf<String>()
     private val connectedPeers = mutableSetOf<String>()
-    private val helloSent = mutableSetOf<String>()
-
-    // Create and send the test message.
-    private fun sendHello(endpointId: String) {
-
-        if (!active || endpointId !in connectedPeers) return
-
-        // Prevent duplicate messages within a connection.
-        if (!helloSent.add(endpointId)) return
-
-        val message = JSONObject()
-            .put("version", 1)
-            .put("type", "hello")
-            .put("message", "Hello from Context Please!")
-            .toString()
-
-        val payload = Payload.fromBytes(
-            message.toByteArray(Charsets.UTF_8)
-        )
-
-        client.sendPayload(endpointId, payload)
-            .addOnSuccessListener {
-                sendEvent(
-                    "onMessageSent",
-                    mapOf(
-                        "endpointId" to endpointId,
-                        "message" to message
-                    )
-                )
-            }
-            .addOnFailureListener { error ->
-                emitError(endpointId, error.message)
-            }
-    }
 
     // Report transport errors to TypeScript.
     private fun emitError(
@@ -86,6 +54,7 @@ class NearbyTransportModule : Module() {
     private val payloadCallback =
         object : PayloadCallback() {
 
+            
             override fun onPayloadReceived(
                 endpointId: String,
                 payload: Payload
@@ -93,46 +62,43 @@ class NearbyTransportModule : Module() {
 
                 if (!active) return
 
-                // Accept text payloads only.
+                if (!connectedPeers.contains(endpointId)) {
+                    return
+                }
+
                 if (payload.type != Payload.Type.BYTES) {
                     return
                 }
 
                 val bytes = payload.asBytes() ?: return
 
-                // Limit the size of accepted test messages.
-                if (bytes.size > 1024) return
-
-                val message = String(bytes, Charsets.UTF_8)
-
-                try {
-
-                    val json = JSONObject(message)
-
-                    // Validate the dummy protocol.
-                    if (
-                        json.optInt("version") != 1 ||
-                        json.optString("type") != "hello" ||
-                        json.optString("message") !=
-                            "Hello from Context Please!"
-                    ) {
-                        return
-                    }
+                if (
+                    bytes.isEmpty() ||
+                    bytes.size > MAX_PACKET_BYTES
+                ) {
 
                     sendEvent(
-                        "onMessageReceived",
+                        "onTransportError",
                         mapOf(
                             "endpointId" to endpointId,
-                            "message" to message
+                            "message" to "Invalid packet size."
                         )
                     )
 
-                } catch (error: Exception) {
-                    emitError(
-                        endpointId,
-                        "Invalid JSON payload"
-                    )
+                    return
                 }
+
+                val message = bytes.toString(
+                    Charsets.UTF_8
+                )
+
+                sendEvent(
+                    "onMessageReceived",
+                    mapOf(
+                        "endpointId" to endpointId,
+                        "message" to message
+                    )
+                )
             }
 
             override fun onPayloadTransferUpdate(
@@ -218,9 +184,6 @@ class NearbyTransportModule : Module() {
                         )
                     )
 
-                    // Send Hello World automatically.
-                    sendHello(endpointId)
-
                 } else {
 
                     client.disconnectFromEndpoint(endpointId)
@@ -239,7 +202,6 @@ class NearbyTransportModule : Module() {
 
                 connectedPeers.remove(endpointId)
                 pendingConnections.remove(endpointId)
-                helloSent.remove(endpointId)
 
                 sendEvent(
                     "onDisconnected",
@@ -337,7 +299,6 @@ class NearbyTransportModule : Module() {
 
         pendingConnections.clear()
         connectedPeers.clear()
-        helloSent.clear()
     }
 
     override fun definition() = ModuleDefinition {
@@ -409,6 +370,80 @@ class NearbyTransportModule : Module() {
                         error
                     )
                 }
+        }
+
+        AsyncFunction("sendMessage") {
+            endpointId: String,
+            message: String,
+            promise: Promise ->
+
+            if (!active) {
+
+                promise.reject(
+                    "TRANSPORT_INACTIVE",
+                    "Nearby transport is not active.",
+                    null
+                )
+
+            } else if (
+                !connectedPeers.contains(endpointId)
+            ) {
+
+                promise.reject(
+                    "PEER_NOT_CONNECTED",
+                    "The requested peer is not connected.",
+                    null
+                )
+
+            } else {
+
+                val bytes = message.toByteArray(
+                    Charsets.UTF_8
+                )
+
+                if (
+                    bytes.isEmpty() ||
+                    bytes.size > MAX_PACKET_BYTES
+                ) {
+
+                    promise.reject(
+                        "INVALID_PAYLOAD",
+                        "Invalid outgoing packet size.",
+                        null
+                    )
+
+                } else {
+
+                    val payload = Payload.fromBytes(bytes)
+
+                    client.sendPayload(
+                        endpointId,
+                        payload
+                    )
+                        .addOnSuccessListener {
+
+                            sendEvent(
+                                "onMessageSent",
+                                mapOf(
+                                    "endpointId" to endpointId,
+                                    "message" to message
+                                )
+                            )
+
+                            promise.resolve(true)
+                        }
+
+                        .addOnFailureListener { error ->
+
+                            promise.reject(
+                                "SEND_FAILED",
+                                error.message
+                                    ?: "Unable to send payload.",
+                                error
+                            )
+                        }
+                }
+            }
         }
 
         Function("stopAdvertising") {
