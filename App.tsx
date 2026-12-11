@@ -55,6 +55,10 @@ import {
   usePublications,
 } from './src/hooks/usePublications';
 
+import {
+  useContextRequests,
+} from './src/hooks/useContextRequests';
+
 export default function App() {
   const [activeTab, setActiveTab] =
     useState<AppTab>('discover');
@@ -93,6 +97,18 @@ export default function App() {
   } = usePublications();
 
   const {
+
+    requests: contextRequests,
+
+    loading: contextRequestsLoading,
+
+    error: contextRequestsError,
+
+    refresh: refreshContextRequests,
+
+  } = useContextRequests();
+
+  const {
     status,
     peers,
     connectedPeers,
@@ -113,6 +129,11 @@ export default function App() {
     onPublicationsChanged: () => {
 
       void refreshPublications();
+    },
+
+    onContextRequestsChanged: () => {
+
+      void refreshContextRequests();
     },
 
   });
@@ -210,6 +231,15 @@ export default function App() {
     }
   }
 
+  async function handleAcceptGossip(
+    gossipId: string
+  ) {
+
+    await accept(gossipId);
+
+    // Attempt delivery if the author is nearby.
+    void syncPublications();
+  }
 
   function renderActiveScreen() {
 
@@ -225,7 +255,7 @@ export default function App() {
             loading={discoveryLoading}
             processing={discoveryProcessing}
             error={discoveryError}
-            onAccept={accept}
+            onAccept={handleAcceptGossip}
             onDismiss={dismiss}
             onRefresh={refreshDiscovery}
           />
@@ -256,6 +286,9 @@ export default function App() {
             loading={publicationsLoading}
             processing={publicationsProcessing}
             error={publicationsError}
+            contextRequests={contextRequests}
+            contextRequestsLoading={contextRequestsLoading}
+            contextRequestsError={contextRequestsError}
             onDraftChange={setGossipDraft}
             onPublish={handlePublishGossip}
             onWithdraw={withdraw}
@@ -341,7 +374,7 @@ export default function App() {
 
         <Footer
           deviceId={deviceId}
-          version="v0.7.1-alpha"
+          version="v0.8.0-alpha"
         />
 
       </SafeAreaView>

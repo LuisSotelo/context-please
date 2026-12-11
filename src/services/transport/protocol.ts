@@ -136,6 +136,85 @@ export function decodePacket(
           gossipId: data.gossipId.toLowerCase(),
         };
 
+
+      case 'context_request': {
+
+        const now = Date.now();
+
+        if (
+
+            !isUuid(data.requestId) ||
+
+            !isUuid(data.gossipId) ||
+
+            !Number.isSafeInteger(data.createdAt) ||
+
+            !Number.isSafeInteger(data.expiresAt) ||
+
+            data.createdAt <= 0 ||
+
+            data.createdAt >
+            now + PROTOCOL_CONFIG.CLOCK_TOLERANCE ||
+
+            data.expiresAt <= now ||
+
+            data.expiresAt <= data.createdAt ||
+
+            data.expiresAt - data.createdAt >
+            GOSSIP_EXPIRATION.UNANSWERED
+
+        ) {
+
+            return null;
+        }
+
+        return {
+
+            version: 1,
+
+            type: 'context_request',
+
+            requestId:
+            data.requestId.toLowerCase(),
+
+            gossipId:
+            data.gossipId.toLowerCase(),
+
+            createdAt: data.createdAt,
+
+            expiresAt: data.expiresAt,
+
+        };
+        }
+
+      case 'context_request_ack': {
+
+        if (
+
+            !isUuid(data.requestId) ||
+
+            typeof data.accepted !== 'boolean'
+
+        ) {
+
+            return null;
+        }
+
+        return {
+
+            version: 1,
+
+            type: 'context_request_ack',
+
+            requestId:
+            data.requestId.toLowerCase(),
+
+            accepted: data.accepted,
+
+        };
+        }
+
+
       default:
 
         return null;

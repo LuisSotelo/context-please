@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 
 import {
   useCallback,
@@ -35,40 +36,46 @@ export function useDiscovery() {
   const [error, setError] =
     useState<string | null>(null);
 
+  const [refreshError, setRefreshError] =
+    useState<string | null>(null);
+
   const busy = useRef(false);
   const mounted = useRef(false);
 
   const refresh = useCallback(async () => {
 
-    try {
+  try {
 
-      const queue =
-        await getDiscoveryQueue();
+    const queue =
+      await getDiscoveryQueue();
 
-      const inbox =
-        await getConversations();
+    const inbox =
+      await getConversations();
 
-      if (!mounted.current) return;
+    if (!mounted.current) return;
 
-      setGossips(queue);
-      setConversations(inbox);
+    setGossips(queue);
 
-    } catch (err) {
+    setConversations(inbox);
 
-      if (!mounted.current) return;
+    setRefreshError(null);
 
-      setError(
-        err instanceof Error
-          ? err.message
-          : String(err)
-      );
+  } catch (err) {
 
-    } finally {
+    if (!mounted.current) return;
 
-      if (mounted.current) {
-        setLoading(false);
-      }
+    setRefreshError(
+      err instanceof Error
+        ? err.message
+        : String(err)
+    );
+
+  } finally {
+
+    if (mounted.current) {
+      setLoading(false);
     }
+  }
 
   }, []);
 
@@ -78,8 +85,35 @@ export function useDiscovery() {
 
     void refresh();
 
+    const subscription =
+      AppState.addEventListener(
+        'change',
+        state => {
+
+          if (state === 'active') {
+            void refresh();
+          }
+        }
+      );
+
+    const interval = setInterval(() => {
+
+      if (
+        AppState.currentState === 'active' &&
+        !busy.current
+      ) {
+        void refresh();
+      }
+
+    }, 60_000);
+
     return () => {
+
       mounted.current = false;
+
+      subscription.remove();
+
+      clearInterval(interval);
     };
 
   }, [refresh]);
@@ -158,7 +192,7 @@ export function useDiscovery() {
 
     processing,
 
-    error,
+    error: error ?? refreshError,
 
     refresh,
 
