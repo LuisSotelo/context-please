@@ -21,6 +21,10 @@ declare class NearbyTransportModule
 
   stopAll(): void;
 
+  startBackgroundMode(): Promise<boolean>;
+
+  stopBackgroundMode(): Promise<boolean>;
+
   sendMessage(
     endpointId: string,
     message: string

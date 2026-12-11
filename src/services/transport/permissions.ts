@@ -45,6 +45,25 @@ export async function requestNearbyPermissions():
       permissions
     );
 
+  if (apiLevel >= 33) {
+
+    const notificationPermission =
+      await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+      );
+
+    if (
+      notificationPermission !==
+      PermissionsAndroid.RESULTS.GRANTED
+    ) {
+
+      console.warn(
+        'Notification permission denied.'
+      );
+
+    }
+  }
+
   console.log('Android API level:', apiLevel);
   console.log('Nearby permissions:', results);
 

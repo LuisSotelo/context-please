@@ -387,7 +387,7 @@ export default function App() {
 
         <Footer
           deviceId={deviceId}
-          version="v0.8.1-alpha"
+          version="v0.8.2-alpha"
         />
 
       </SafeAreaView>
