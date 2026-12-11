@@ -74,14 +74,20 @@ export default function App() {
   } = useIdentity();
 
   const {
+
     gossips,
     conversations,
+
     loading: discoveryLoading,
     processing: discoveryProcessing,
     error: discoveryError,
+
     refresh: refreshDiscovery,
+
     accept,
     dismiss,
+    unfollow,
+
   } = useDiscovery();
 
   const {
@@ -267,9 +273,16 @@ export default function App() {
         return (
 
           <InboxScreen
+
             conversations={conversations}
+
             loading={discoveryLoading}
+            processing={discoveryProcessing}
+
             error={discoveryError}
+
+            onClose={unfollow}
+
           />
 
         );

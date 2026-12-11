@@ -1,8 +1,9 @@
-
 import {
   View,
   Text,
   StyleSheet,
+  Pressable,
+  Alert,
 } from 'react-native';
 
 import type {
@@ -54,16 +55,60 @@ const REQUEST_LABELS:
   };
 
 type InboxScreenProps = {
+
   conversations: Conversation[];
+
   loading: boolean;
+  processing: boolean;
   error: string | null;
+
+  onClose: (
+    conversationId: string
+  ) => Promise<void>;
 };
 
 export function InboxScreen({
   conversations,
   loading,
+  processing,
   error,
+  onClose,
 }: InboxScreenProps) {
+
+// ========================================
+// Confirm conversation closure
+// ========================================
+
+function handleUnfollow(conversationId: string) {
+
+  if (processing) return;
+
+  Alert.alert(
+
+    'Unfollow gossip?',
+
+    'You will stop following this story. ' +
+    'This action cannot be undone.',
+
+    [
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+      {
+        text: 'Unfollow',
+        style: 'destructive',
+        onPress: () => {
+          void onClose(conversationId);
+        },
+      },
+    ],
+
+    {
+      cancelable: true,
+    }
+  );
+}
 
   return (
 
@@ -191,6 +236,33 @@ export function InboxScreen({
 
             )}
 
+            {/* Unfollow conversation */}
+
+            <Pressable
+
+            accessibilityRole="button"
+
+            disabled={processing}
+
+            onPress={() => {
+                handleUnfollow(conversation.id);
+            }}
+
+            style={({ pressed }) => [
+                styles.unfollowButton,
+
+                pressed && styles.unfollowPressed,
+
+                processing && styles.unfollowDisabled,
+            ]}
+            >
+
+            <Text style={styles.unfollowText}>
+                Unfollow gossip
+            </Text>
+
+            </Pressable>
+
           </View>
 
         ))
@@ -299,5 +371,30 @@ const styles = StyleSheet.create({
     color: COLORS.error,
     fontSize: FONT_SIZE.small,
   },
+
+  unfollowButton: {
+    alignSelf: 'flex-end',
+
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+
+    borderWidth: 1,
+    borderColor: COLORS.error,
+    borderRadius: RADIUS.md,
+    },
+
+    unfollowText: {
+    color: COLORS.error,
+    fontSize: FONT_SIZE.small,
+    fontWeight: FONT_WEIGHT.semibold,
+    },
+
+    unfollowPressed: {
+    opacity: 0.6,
+    },
+
+    unfollowDisabled: {
+    opacity: 0.4,
+    },
 
 });
