@@ -29,6 +29,10 @@ import type {
   ContextRequestStatus,
 } from '../types/context.types';
 
+import {
+  ConversationThread,
+} from '../components/ConversationThread';
+
 const REQUEST_LABELS:
   Record<ContextRequestStatus, string> = {
 
@@ -174,6 +178,18 @@ export function InboxScreen({
                 conversation.createdAt
               ).toLocaleString()}
             </Text>
+
+            {conversation.authorRoutingId && (
+
+            <ConversationThread
+                requestId={conversation.id}
+                role="requester"
+                canReply={
+                conversation.status === 'active'
+                }
+            />
+
+            )}
 
           </View>
 

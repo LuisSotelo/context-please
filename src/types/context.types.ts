@@ -20,6 +20,8 @@ export type ContextRequest = {
   expiresAt: number;
 
   status: 'pending' | 'answered' | 'declined' | 'expired';
+
+  lastActivityAt: number;
 };
 
 export type IncomingContextRequest =
