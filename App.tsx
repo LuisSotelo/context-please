@@ -61,24 +61,13 @@ export default function App() {
 
   const [gossipDraft, setGossipDraft] =
     useState('');
+
   const {
     deviceId,
     loading: identityLoading,
     error: identityError,
     isReady: identityReady,
   } = useIdentity();
-
-  const {
-    status,
-    peers,
-    connectedPeers,
-    storageReady,
-    storageError,
-    error,
-    start,
-    stop,
-    isActive: gossipMode,
-  } = useNearby();
 
   const {
     gossips,
@@ -98,9 +87,35 @@ export default function App() {
     loading: publicationsLoading,
     processing: publicationsProcessing,
     error: publicationsError,
+    refresh: refreshPublications,
     publish,
     withdraw,
   } = usePublications();
+
+  const {
+    status,
+    peers,
+    connectedPeers,
+    storageReady,
+    storageError,
+    error,
+    start,
+    stop,
+    syncPublications,
+    isActive: gossipMode,
+  } = useNearby({
+
+    onDiscoveryChanged: () => {
+
+      void refreshDiscovery();
+    },
+
+    onPublicationsChanged: () => {
+
+      void refreshPublications();
+    },
+
+  });
 
   // ========================================
   // Application readiness
@@ -256,20 +271,22 @@ export default function App() {
 
   async function handlePublishGossip() {
 
-    const submittedDraft = gossipDraft;
+  const submittedDraft = gossipDraft;
 
-    const success =
-      await publish(submittedDraft);
+  const success =
+    await publish(submittedDraft);
 
-    if (success) {
+  if (!success) return;
 
-      setGossipDraft(current =>
-        current === submittedDraft
-          ? ''
-          : current
-      );
-    }
-  }
+  setGossipDraft(current =>
+    current === submittedDraft
+      ? ''
+      : current
+  );
+
+  // Attempt immediate delivery to connected peers.
+  void syncPublications();
+}
 
   // ========================================
   // Application layout
@@ -324,7 +341,7 @@ export default function App() {
 
         <Footer
           deviceId={deviceId}
-          version="v0.7.0-alpha"
+          version="v0.7.1-alpha"
         />
 
       </SafeAreaView>

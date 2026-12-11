@@ -20,6 +20,11 @@ declare class NearbyTransportModule
   stopDiscovery(): void;
 
   stopAll(): void;
+
+  sendMessage(
+    endpointId: string,
+    message: string
+  ): Promise<boolean>;
 }
 
 export default requireNativeModule<NearbyTransportModule>(

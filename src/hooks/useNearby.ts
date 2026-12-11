@@ -16,12 +16,19 @@ import {
 
 import {
   getMessages,
-  saveMessage,
 } from '../repositories/messages.repository';
 
 import type {
   StoredMessage,
 } from '../types/message.types';
+
+import {
+  GossipExchangeService,
+} from '../services/transport/gossipExchange.service';
+
+import {
+  PROTOCOL_CONFIG,
+} from '../constants/protocol.constants';
 
 type NearbyStatus =
   | 'idle'
@@ -30,8 +37,15 @@ type NearbyStatus =
   | 'stopping'
   | 'error';
 
-export function useNearby() {
+type UseNearbyOptions = {
+  onDiscoveryChanged?: () => void;
 
+  onPublicationsChanged?: () => void;
+};
+
+export function useNearby(
+  options: UseNearbyOptions = {}
+) {
   // ========================================
   // React state
   // ========================================
@@ -66,11 +80,40 @@ export function useNearby() {
   const generation = useRef(0);
 
   // ========================================
+  // Gossip Exchange Service
+  // ========================================
+
+  const callbacksRef = useRef(options);
+
+  useEffect(() => {
+    callbacksRef.current = options;
+  }, [options]);
+
+  const exchangeRef =
+    useRef<GossipExchangeService | null>(null);
+
+  if (!exchangeRef.current) {
+    exchangeRef.current =
+      new GossipExchangeService({
+        onDiscoveryChanged: () => {
+          callbacksRef.current
+            .onDiscoveryChanged?.();
+        },
+
+        onPublicationsChanged: () => {
+          callbacksRef.current
+            .onPublicationsChanged?.();
+        },
+      });
+  }
+
+  const exchange = exchangeRef.current;
+
+  // ========================================
   // Stop networking
   // ========================================
 
   const stop = useCallback(() => {
-
     // Invalidate pending asynchronous operations.
     generation.current++;
 
@@ -79,15 +122,15 @@ export function useNearby() {
     // Ignore incoming events while stopping.
     running.current = false;
 
-    try {
+    // Clear all application-level peer sessions.
+    exchange.reset();
 
+    try {
       NearbyTransport.stopAll();
 
       setError(null);
       setStatus('idle');
-
     } catch (err) {
-
       setError(
         err instanceof Error
           ? err.message
@@ -95,26 +138,18 @@ export function useNearby() {
       );
 
       setStatus('error');
-
     } finally {
-
       setPeers([]);
       setConnectedPeers([]);
-
-      // Keep received messages until
-      // the next discovery session.
     }
+  }, [exchange]);
 
-  }, []);
-
+  // Initialize persistent storage.
   useEffect(() => {
-
     let cancelled = false;
 
     async function initializeStorage() {
-
       try {
-
         const messages = await getMessages();
 
         if (cancelled) return;
@@ -127,9 +162,7 @@ export function useNearby() {
           'Stored messages loaded:',
           messages.length
         );
-
       } catch (err) {
-
         if (cancelled) return;
 
         setStorageError(
@@ -145,22 +178,35 @@ export function useNearby() {
     return () => {
       cancelled = true;
     };
-
   }, []);
 
+  // ========================================
+  // Manual publication synchronization
+  // ========================================
+
+  const syncPublications = useCallback(async () => {
+    if (!running.current) return;
+
+    try {
+      await exchange.syncAll();
+    } catch (err) {
+      console.warn(
+        'Publication synchronization failed:',
+        err
+      );
+    }
+  }, [exchange]);
 
   // ========================================
   // Native event listeners
   // ========================================
 
   useEffect(() => {
-
     // Nearby device discovered.
     const foundSubscription =
       NearbyTransport.addListener(
         'onPeerFound',
         ({ endpointId }) => {
-
           if (!running.current) return;
 
           console.log('Peer found:', endpointId);
@@ -178,7 +224,6 @@ export function useNearby() {
       NearbyTransport.addListener(
         'onPeerLost',
         ({ endpointId }) => {
-
           if (!running.current) return;
 
           console.log('Peer lost:', endpointId);
@@ -196,7 +241,6 @@ export function useNearby() {
       NearbyTransport.addListener(
         'onConnectionEstablished',
         ({ endpointId }) => {
-
           if (!running.current) return;
 
           console.log('Connected:', endpointId);
@@ -206,18 +250,30 @@ export function useNearby() {
               ? previous
               : [...previous, endpointId]
           );
+
+          void exchange.onConnected(endpointId)
+            .catch(error => {
+              console.error('Peer handshake failed:', error);
+            });
         }
       );
+
+    const syncInterval = setInterval(() => {
+      if (!running.current) return;
+
+      void syncPublications();
+    }, PROTOCOL_CONFIG.SYNC_INTERVAL);
 
     // Connected device disconnected.
     const disconnectedSubscription =
       NearbyTransport.addListener(
         'onDisconnected',
         ({ endpointId }) => {
-
           if (!running.current) return;
 
           console.log('Disconnected:', endpointId);
+
+          exchange.onDisconnected(endpointId);
 
           setConnectedPeers(previous =>
             previous.filter(
@@ -228,82 +284,33 @@ export function useNearby() {
       );
 
     // Incoming message.
-    
-const messageSubscription =
-  NearbyTransport.addListener(
-    'onMessageReceived',
-    ({ endpointId, message }) => {
 
-      if (!running.current) return;
+    const messageSubscription =
+      NearbyTransport.addListener(
+        'onMessageReceived',
+        ({ endpointId, message }) => {
+          if (!running.current) return;
 
-      try {
-
-        const data = JSON.parse(message);
-
-        if (
-          data?.version !== 1 ||
-          data?.type !== 'hello' ||
-          data?.message !==
-            'Hello from Context Please!'
-        ) {
-          return;
+          void exchange.onMessage(endpointId, message)
+            .catch(error => {
+              console.error('Packet processing failed:', error);
+            });
         }
-
-        // Save the validated message to SQLite.
-        void saveMessage({
-          type: 'hello',
-
-          content: data.message,
-
-          senderEndpointId: endpointId,
-        })
-          .then(messages => {
-
-            // Refresh the inbox from SQLite.
-            setReceivedMessages(messages);
-
-            console.log(
-              'Message saved successfully.'
-            );
-          })
-          .catch(err => {
-
-            console.error(
-              'Message persistence failed:',
-              err
-            );
-
-            setStorageError(
-              err instanceof Error
-                ? err.message
-                : String(err)
-            );
-          });
-
-      } catch (err) {
-
-        console.error(
-          'Invalid message:',
-          err
-        );
-      }
-    }
-  );
-
+      );
 
     // Message accepted for transmission.
     const sentSubscription =
       NearbyTransport.addListener(
         'onMessageSent',
-        ({ endpointId, message }) => {
-
+        ({ endpointId }) => {
           if (!running.current) return;
 
-          console.log(
-            'Message queued for sending:',
-            endpointId,
-            message
-          );
+          if (__DEV__) {
+            console.log(
+              'Packet queued for sending:',
+              endpointId
+            );
+          }
         }
       );
 
@@ -312,7 +319,6 @@ const messageSubscription =
       NearbyTransport.addListener(
         'onPayloadDelivered',
         event => {
-
           if (!running.current) return;
 
           console.log(
@@ -327,7 +333,6 @@ const messageSubscription =
       NearbyTransport.addListener(
         'onTransportError',
         event => {
-
           if (!running.current) return;
 
           console.warn(
@@ -342,7 +347,6 @@ const messageSubscription =
       AppState.addEventListener(
         'change',
         state => {
-
           if (
             state === 'background' &&
             running.current
@@ -357,9 +361,12 @@ const messageSubscription =
     // ========================================
 
     return () => {
-
       generation.current++;
       running.current = false;
+
+      clearInterval(syncInterval);
+
+      exchange.reset();
 
       foundSubscription.remove();
       lostSubscription.remove();
@@ -374,18 +381,19 @@ const messageSubscription =
       try {
         NearbyTransport.stopAll();
       } catch (err) {
-        console.warn('Transport cleanup failed:', err);
+        console.warn(
+          'Transport cleanup failed:',
+          err
+        );
       }
     };
-
-  }, [stop]);
+  }, [stop, exchange, syncPublications]);
 
   // ========================================
   // Start networking
   // ========================================
 
   async function start() {
-
     // Prevent duplicated discovery sessions.
     if (
       busy.current ||
@@ -407,7 +415,6 @@ const messageSubscription =
     setConnectedPeers([]);
 
     try {
-
       // Request Android runtime permissions.
       const granted =
         await requestNearbyPermissions();
@@ -416,7 +423,6 @@ const messageSubscription =
       if (session !== generation.current) return;
 
       if (!granted) {
-
         throw new Error(
           'Nearby permissions were denied.'
         );
@@ -436,7 +442,6 @@ const messageSubscription =
       await NearbyTransport.startAdvertising();
 
       if (session !== generation.current) {
-
         NearbyTransport.stopAll();
         return;
       }
@@ -447,7 +452,6 @@ const messageSubscription =
       await NearbyTransport.startDiscovery();
 
       if (session !== generation.current) {
-
         NearbyTransport.stopAll();
         return;
       }
@@ -455,19 +459,21 @@ const messageSubscription =
       console.log('Discovery started.');
 
       setStatus('active');
-
     } catch (err) {
-
       running.current = false;
+
+      exchange.reset();
 
       try {
         NearbyTransport.stopAll();
       } catch (cleanupError) {
-        console.warn('Transport cleanup failed:', cleanupError);
+        console.warn(
+          'Transport cleanup failed:',
+          cleanupError
+        );
       }
 
       if (session === generation.current) {
-
         setPeers([]);
         setConnectedPeers([]);
 
@@ -479,9 +485,7 @@ const messageSubscription =
 
         setStatus('error');
       }
-
     } finally {
-
       busy.current = false;
     }
   }
@@ -500,6 +504,7 @@ const messageSubscription =
     error,
     start,
     stop,
+    syncPublications,
     isActive: status === 'active',
   };
 }

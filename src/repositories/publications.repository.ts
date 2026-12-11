@@ -91,6 +91,7 @@ export function getPublicationSnapshot():
               SELECT COUNT(*)
               FROM publication_recipients r
               WHERE r.publicationId = p.id
+              AND r.status = 'delivered'
             ) AS recipientCount
 
           FROM publications p
@@ -316,6 +317,7 @@ export function getPublishableGossips():
             FROM publication_recipients r
 
             WHERE r.publicationId = p.id
+                AND r.status = 'delivered'
 
           ) AS recipientCount
 
@@ -339,5 +341,195 @@ export function getPublishableGossips():
       GOSSIP_LIMITS.MAX_RECIPIENTS
     );
 
+  });
+}
+
+export function reservePublicationsForPeer(
+  peerId: string
+): Promise<Publication[]> {
+
+  return enqueueDatabaseWrite(async () => {
+
+    const db = await getDatabase();
+
+    const now = Date.now();
+
+    const reserved: Publication[] = [];
+
+    await db.withExclusiveTransactionAsync(
+      async transaction => {
+
+        const publications =
+          await transaction.getAllAsync<Publication>(
+            `
+              SELECT
+                p.*,
+
+                (
+                  SELECT COUNT(*)
+                  FROM publication_recipients r
+                  WHERE r.publicationId = p.id
+                    AND r.status = 'delivered'
+                ) AS recipientCount
+
+              FROM publications p
+
+              WHERE p.status = 'published'
+
+                AND p.expiresAt > ?
+
+              ORDER BY p.createdAt ASC
+            `,
+            now
+          );
+
+        for (const publication of publications) {
+
+          const existing =
+            await transaction.getFirstAsync<{
+              status: string;
+            }>(
+              `
+                SELECT status
+
+                FROM publication_recipients
+
+                WHERE publicationId = ?
+                  AND recipientId = ?
+              `,
+              publication.id,
+              peerId
+            );
+
+          // Already delivered.
+          if (existing?.status === 'delivered') {
+            continue;
+          }
+
+          // Retry an existing reservation.
+          if (existing?.status === 'reserved') {
+
+            reserved.push(publication);
+
+            continue;
+          }
+
+          const capacity =
+            await transaction.getFirstAsync<{
+              total: number;
+            }>(
+              `
+                SELECT COUNT(*) AS total
+
+                FROM publication_recipients
+
+                WHERE publicationId = ?
+              `,
+              publication.id
+            );
+
+          if (
+            (capacity?.total ?? 0) >=
+              GOSSIP_LIMITS.MAX_RECIPIENTS
+          ) {
+            continue;
+          }
+
+          // Reserve before sending.
+          await transaction.runAsync(
+            `
+              INSERT INTO publication_recipients (
+                publicationId,
+                recipientId,
+                deliveredAt,
+                status
+              )
+              VALUES (?, ?, 0, 'reserved')
+            `,
+            publication.id,
+            peerId
+          );
+
+          reserved.push(publication);
+        }
+      }
+    );
+
+    return reserved;
+  });
+}
+
+
+export function confirmGossipDelivery(
+  gossipId: string,
+  peerId: string
+): Promise<boolean> {
+
+  return enqueueDatabaseWrite(async () => {
+
+    const db = await getDatabase();
+
+    let confirmed = false;
+
+    await db.withExclusiveTransactionAsync(
+      async transaction => {
+
+        const result =
+          await transaction.runAsync(
+            `
+              UPDATE publication_recipients
+
+              SET status = 'delivered',
+                  deliveredAt = ?
+
+              WHERE publicationId = ?
+                AND recipientId = ?
+                AND status = 'reserved'
+            `,
+            Date.now(),
+            gossipId,
+            peerId
+          );
+
+        confirmed = result.changes > 0;
+
+        if (!confirmed) return;
+
+        const count =
+          await transaction.getFirstAsync<{
+            total: number;
+          }>(
+            `
+              SELECT COUNT(*) AS total
+
+              FROM publication_recipients
+
+              WHERE publicationId = ?
+                AND status = 'delivered'
+            `,
+            gossipId
+          );
+
+        if (
+          (count?.total ?? 0) >=
+            GOSSIP_LIMITS.MAX_RECIPIENTS
+        ) {
+
+          await transaction.runAsync(
+            `
+              UPDATE publications
+
+              SET status = 'limit_reached'
+
+              WHERE id = ?
+                AND status = 'published'
+            `,
+            gossipId
+          );
+        }
+      }
+    );
+
+    return confirmed;
   });
 }

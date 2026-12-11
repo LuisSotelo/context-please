@@ -269,8 +269,8 @@ export function MyGossipScreen({
 
       <Text style={styles.caption}>
         Publications expire after 72 hours.
-        Nearby delivery will be enabled in
-        Phase 7B.
+        Enable Gossip Mode to share them
+        with nearby participants.
       </Text>
 
       <View style={styles.divider} />
