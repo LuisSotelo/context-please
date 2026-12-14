@@ -80,46 +80,46 @@ export function useNearby(
   const busy = useRef(false);
   const running = useRef(false);
   const generation = useRef(0);
+  const syncing = useRef(false);
+
+  const invalidateSession = useCallback(() => {
+    generation.current += 1;
+  }, []);
 
   // ========================================
-  // Gossip Exchange Service
-  // ========================================
+// Gossip Exchange Service
+// ========================================
 
-  const callbacksRef = useRef(options);
+const [exchange] = useState(
+    () => new GossipExchangeService()
+  );
 
   useEffect(() => {
-    callbacksRef.current = options;
-  }, [options]);
 
-  const exchangeRef =
-    useRef<GossipExchangeService | null>(null);
+    exchange.setCallbacks({
 
-  if (!exchangeRef.current) {
+      onDiscoveryChanged: () => {
 
-    exchangeRef.current =
-      new GossipExchangeService({
+        options.onDiscoveryChanged?.();
 
-        onDiscoveryChanged: () => {
+      },
 
-          callbacksRef.current
-            .onDiscoveryChanged?.();
-        },
+      onPublicationsChanged: () => {
 
-        onPublicationsChanged: () => {
+        options.onPublicationsChanged?.();
 
-          callbacksRef.current
-            .onPublicationsChanged?.();
-        },
+      },
 
-        onContextRequestsChanged: () => {
-          
-          callbacksRef.current
-            .onContextRequestsChanged?.();
-        },
-      });
-  }
+      onContextRequestsChanged: () => {
 
-  const exchange = exchangeRef.current;
+        options.onContextRequestsChanged?.();
+
+      },
+
+    });
+
+  }, [exchange, options]);
+
 
   // ========================================
   // Stop networking
@@ -127,21 +127,23 @@ export function useNearby(
 
   const stop = useCallback(() => {
     // Invalidate pending asynchronous operations.
-    generation.current++;
+    invalidateSession();
 
     setStatus('stopping');
 
     // Ignore incoming events while stopping.
     running.current = false;
 
-    // Clear all application-level peer sessions.
-    exchange.reset();
-
     try {
+      // Stop native networking.
       NearbyTransport.stopAll();
+
+      // Clear application-level peer sessions.
+      exchange.reset();
 
       setError(null);
       setStatus('idle');
+
     } catch (err) {
       setError(
         err instanceof Error
@@ -150,11 +152,12 @@ export function useNearby(
       );
 
       setStatus('error');
+
     } finally {
       setPeers([]);
       setConnectedPeers([]);
     }
-  }, [exchange]);
+  }, [exchange, invalidateSession]);
 
   // Initialize persistent storage.
   useEffect(() => {
@@ -197,15 +200,23 @@ export function useNearby(
   // ========================================
 
   const syncPublications = useCallback(async () => {
-    if (!running.current) return;
+    if (!running.current || syncing.current) {
+      return;
+    }
+
+    syncing.current = true;
 
     try {
       await exchange.syncAll();
+
     } catch (err) {
       console.warn(
         'Publication synchronization failed:',
         err
       );
+
+    } finally {
+      syncing.current = false;
     }
   }, [exchange]);
 
@@ -377,7 +388,7 @@ export function useNearby(
     // ========================================
 
     return () => {
-      generation.current++;
+      invalidateSession();
       running.current = false;
 
       clearInterval(syncInterval);
@@ -403,7 +414,7 @@ export function useNearby(
         );
       }
     };
-  }, [stop, exchange, syncPublications]);
+  }, [exchange, syncPublications,invalidateSession,]);
 
   // ========================================
   // Start networking

@@ -122,7 +122,12 @@ export function ConversationThread({
 
     mounted.current = true;
 
-    void refresh();
+    // Schedule the initial database refresh.
+    const initialRefresh = setTimeout(() => {
+
+      void refresh();
+
+    }, 0);
 
     const interval = setInterval(() => {
 
@@ -141,6 +146,8 @@ export function ConversationThread({
       mounted.current = false;
 
       clearInterval(interval);
+
+      clearTimeout(initialRefresh);
     };
 
   }, [refresh]);

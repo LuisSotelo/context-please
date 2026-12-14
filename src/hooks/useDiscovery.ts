@@ -84,7 +84,12 @@ export function useDiscovery() {
 
     mounted.current = true;
 
-    void refresh();
+    // Schedule the initial database refresh.
+    const initialRefresh = setTimeout(() => {
+
+      void refresh();
+
+    }, 0);
 
     const subscription =
       AppState.addEventListener(
@@ -115,6 +120,8 @@ export function useDiscovery() {
       subscription.remove();
 
       clearInterval(interval);
+
+      clearTimeout(initialRefresh);
     };
 
   }, [refresh]);
@@ -239,7 +246,7 @@ export function useDiscovery() {
 
     loading,
     processing,
-    error,
+    error: error ?? refreshError,
     refresh,
 
     dismiss: (id: string) =>

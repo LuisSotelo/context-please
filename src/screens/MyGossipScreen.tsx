@@ -160,7 +160,7 @@ export function MyGossipScreen({
         <View style={styles.row}>
 
           <Text style={styles.description}>
-            Today's publications
+            {"Today's publications"}
           </Text>
 
           <Text style={styles.counter}>

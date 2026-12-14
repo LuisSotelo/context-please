@@ -35,6 +35,10 @@ import {
   seedTestGossips,
 } from '../dev/gossip.fixtures';
 
+import {
+  runSecurityTests,
+} from '../dev/security.tests';
+
 type DiscoverScreenProps = {
 
   gossips: StoredGossip[];
@@ -150,7 +154,7 @@ export function DiscoverScreen({
         <View style={styles.empty}>
 
           <Text style={styles.emptyTitle}>
-            You're all caught up.
+            {"You're all caught up."}
           </Text>
 
           <Text style={styles.description}>
@@ -213,6 +217,35 @@ export function DiscoverScreen({
               {seedError}
             </Text>
           )}
+
+          <Pressable
+              onPress={() => {
+
+                void runSecurityTests().catch(error => {
+
+                  console.error(
+                    'Security tests failed:',
+                    error
+                  );
+                });
+              }}
+              style={{
+                backgroundColor: COLORS.surfaceElevated,
+                padding: SPACING.lg,
+                borderRadius: RADIUS.md,
+              }}
+            >
+
+              <Text
+                style={{
+                  color: COLORS.primary,
+                  textAlign: 'center',
+                }}
+              >
+                Run security tests
+              </Text>
+
+            </Pressable>
 
         </View>
 
