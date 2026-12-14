@@ -39,6 +39,10 @@ import {
   runSecurityTests,
 } from '../dev/security.tests';
 
+import {
+  runEncryptionTests,
+} from '../dev/encryption.tests';
+
 type DiscoverScreenProps = {
 
   gossips: StoredGossip[];
@@ -243,6 +247,44 @@ export function DiscoverScreen({
                 }}
               >
                 Run security tests
+              </Text>
+
+            </Pressable>
+
+            <Pressable
+
+              onPress={() => {
+
+                void runEncryptionTests().catch(error => {
+
+                  console.error(
+                    'Encryption tests failed:',
+                    error
+                  );
+                });
+              }}
+
+              style={{
+
+                backgroundColor: COLORS.surfaceElevated,
+
+                padding: SPACING.lg,
+
+                borderRadius: RADIUS.md,
+
+              }}
+
+            >
+
+              <Text
+                style={{
+                  color: COLORS.primary,
+                  textAlign: 'center',
+                }}
+              >
+
+                Run encryption tests
+
               </Text>
 
             </Pressable>
