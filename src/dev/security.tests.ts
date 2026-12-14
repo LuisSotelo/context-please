@@ -19,6 +19,10 @@ import {
   validateAuthHello,
 } from '../services/security/peerAuthentication';
 
+import {
+  generateEphemeralKeyPair,
+} from '../services/security/keyExchange';
+
 function assert(
   condition: boolean,
   label: string
@@ -119,8 +123,16 @@ export async function runSecurityTests():
 
   // 5. Create authentication challenges.
 
+  const localEphemeral =
+  await generateEphemeralKeyPair();
+
+  const remoteEphemeral =
+    await generateEphemeralKeyPair();
+
   const local =
-    await createAuthHello();
+    await createAuthHello(
+      localEphemeral.publicKey
+    );
 
   const remote = {
 
@@ -132,6 +144,9 @@ export async function runSecurityTests():
     nonce: bytesToHex(
       await Crypto.getRandomBytesAsync(32)
     ),
+
+    ephemeralPublicKey:
+       remoteEphemeral.publicKey,
 
   };
 

@@ -8,22 +8,39 @@ import type {
   AuthProof,
 } from '../services/security/peerAuthentication';
 
+import type {
+  EncryptedPacket,
+} from './security.types';
+
 // ========================================
 // Authentication packets
 // ========================================
 
 export type HelloPacket = AuthHello & {
 
-  version: 2;
+  version: 3;
 
   type: 'hello';
 };
 
 export type AuthProofPacket = AuthProof & {
 
-  version: 2;
+  version: 3;
 
   type: 'auth_proof';
+};
+
+// ========================================
+// Encrypted session confirmation
+// ========================================
+
+export type SecureReadyPacket = {
+
+  version: 3;
+
+  type: 'secure_ready';
+
+  sessionId: string;
 };
 
 // ========================================
@@ -32,7 +49,7 @@ export type AuthProofPacket = AuthProof & {
 
 export type GossipPacket = {
 
-  version: 2;
+  version: 3;
 
   type: 'gossip';
 
@@ -47,7 +64,7 @@ export type GossipPacket = {
 
 export type GossipAckPacket = {
 
-  version: 2;
+  version: 3;
 
   type: 'gossip_ack';
 
@@ -55,12 +72,12 @@ export type GossipAckPacket = {
 };
 
 // ========================================
-// Context request packets
+// Context requests
 // ========================================
 
 export type ContextRequestPacket = {
 
-  version: 2;
+  version: 3;
 
   type: 'context_request';
 
@@ -75,7 +92,7 @@ export type ContextRequestPacket = {
 
 export type ContextRequestAckPacket = {
 
-  version: 2;
+  version: 3;
 
   type: 'context_request_ack';
 
@@ -85,12 +102,12 @@ export type ContextRequestAckPacket = {
 };
 
 // ========================================
-// Conversation packets
+// Conversation messages
 // ========================================
 
 export type ConversationMessagePacket = {
 
-  version: 2;
+  version: 3;
 
   type: 'conversation_message';
 
@@ -105,7 +122,7 @@ export type ConversationMessagePacket = {
 
 export type ConversationMessageAckPacket = {
 
-  version: 2;
+  version: 3;
 
   type: 'conversation_message_ack';
 
@@ -117,15 +134,34 @@ export type ConversationMessageAckPacket = {
 };
 
 // ========================================
-// Protocol union
+// Internal application packets
 // ========================================
 
-export type ProtocolPacket =
-  | HelloPacket
-  | AuthProofPacket
+export type ApplicationPacket =
   | GossipPacket
   | GossipAckPacket
   | ContextRequestPacket
   | ContextRequestAckPacket
   | ConversationMessagePacket
   | ConversationMessageAckPacket;
+
+// ========================================
+// Packets carried inside encryption
+// ========================================
+
+export type SecurePayload =
+  | SecureReadyPacket
+  | ApplicationPacket;
+
+// ========================================
+// Packets allowed on the actual transport
+// ========================================
+
+export type WirePacket =
+  | HelloPacket
+  | AuthProofPacket
+  | EncryptedPacket;
+
+export type ProtocolPacket =
+  | WirePacket
+  | SecurePayload;

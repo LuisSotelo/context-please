@@ -17,6 +17,8 @@ export type AuthHello = {
   publicKey: string;
 
   nonce: string;
+
+  ephemeralPublicKey: string;
 };
 
 export type AuthProof = {
@@ -34,8 +36,18 @@ const HEX_64_BYTES =
 // Create a fresh authentication challenge
 // ========================================
 
-export async function createAuthHello():
-  Promise<AuthHello> {
+export async function createAuthHello(
+  ephemeralPublicKey: string
+): Promise<AuthHello> {
+
+  if (
+    !HEX_32_BYTES.test(ephemeralPublicKey)
+  ) {
+
+    throw new Error(
+      'Invalid ephemeral public key.'
+    );
+  }
 
   const identity =
     await getPublicIdentity();
@@ -47,6 +59,8 @@ export async function createAuthHello():
     publicKey: identity.publicKey,
 
     nonce: await randomHex(32),
+
+    ephemeralPublicKey,
 
   };
 }
@@ -67,7 +81,11 @@ export async function validateAuthHello(
 
       !HEX_32_BYTES.test(hello.publicKey) ||
 
-      !HEX_32_BYTES.test(hello.nonce)
+      !HEX_32_BYTES.test(hello.nonce) ||
+
+      !HEX_32_BYTES.test(
+        hello.ephemeralPublicKey
+      )
 
     ) {
 
@@ -98,7 +116,7 @@ function buildTranscript(
 
   return JSON.stringify([
 
-    'context-please:peer-auth:v2',
+    'context-please:peer-auth:v3',
 
     signer.peerId,
 
@@ -106,11 +124,15 @@ function buildTranscript(
 
     signer.nonce,
 
+    signer.ephemeralPublicKey,
+
     recipient.peerId,
 
     recipient.publicKey,
 
     recipient.nonce,
+
+    recipient.ephemeralPublicKey,
 
   ]);
 }

@@ -19,6 +19,14 @@ import {
 
 } from '../services/security/crypto.utils';
 
+import {
+
+  decodeWirePacket,
+
+  decodeSecurePayload,
+
+} from '../services/transport/protocol';
+
 function assert(
 
   condition: boolean,
@@ -433,6 +441,113 @@ export async function runEncryptionTests():
 
       'Closed session cannot encrypt'
     );
+    
+    // 21. Reject plaintext application packets
+    // on the actual transport.
+
+    const plaintextGossip = JSON.stringify({
+
+    version: 3,
+
+    type: 'gossip',
+
+    gossipId:
+        '550e8400-e29b-41d4-a716-446655440000',
+
+    content:
+        'This packet must be encrypted.',
+
+    createdAt: Date.now(),
+
+    expiresAt: Date.now() + 60_000,
+
+    });
+
+    assert(
+
+    decodeWirePacket(
+        plaintextGossip
+    ) === null,
+
+    'Plaintext gossip rejected by wire decoder'
+    );
+
+    // 22. Accept valid internal payloads.
+
+    assert(
+
+    decodeSecurePayload(
+        plaintextGossip
+    )?.type === 'gossip',
+
+    'Valid decrypted gossip accepted'
+    );
+
+    // 23. Reject legacy protocol versions.
+
+    assert(
+
+    decodeWirePacket(
+
+        JSON.stringify({
+
+        version: 2,
+
+        type: 'hello',
+
+        peerId: alice.peerId,
+
+        })
+
+    ) === null,
+
+    'Legacy protocol rejected'
+    );
+
+    // 24. Reject plaintext session confirmation.
+
+    assert(
+
+    decodeWirePacket(
+
+        JSON.stringify({
+
+        version: 3,
+
+        type: 'secure_ready',
+
+        sessionId:
+            aliceSession.sessionId,
+
+        })
+
+    ) === null,
+
+    'Plaintext secure confirmation rejected'
+    );
+
+    // 25. Accept encrypted wire packets.
+
+    assert(
+
+    decodeWirePacket(
+        JSON.stringify(packet)
+    )?.type === 'encrypted',
+
+    'Encrypted wire packet accepted'
+    );
+
+    // 26. Reject nested encrypted envelopes.
+
+    assert(
+
+    decodeSecurePayload(
+        JSON.stringify(packet)
+    ) === null,
+
+    'Nested encrypted envelope rejected'
+    );
+
 
     console.log(
       'All encryption self-tests passed.'
