@@ -8,10 +8,6 @@ import NearbyTransport from
   '../../../modules/nearby-transport';
 
 import {
-  getRoutingIdentity,
-} from '../identity/routingIdentity';
-
-import {
   receiveGossip,
 } from '../../repositories/gossips.repository';
 
@@ -35,6 +31,23 @@ import {
   confirmConversationMessage,
 } from '../../repositories/conversation.repository';
 
+import {
+  createAuthHello,
+  validateAuthHello,
+  createAuthProof,
+  verifyAuthProof,
+} from '../security/peerAuthentication';
+
+import type {
+  AuthHello,
+  AuthProof,
+} from '../security/peerAuthentication';
+
+import {
+  PROTOCOL_CONFIG,
+} from '../../constants/protocol.constants';
+
+
 type PeerSession = {
 
   peerId: string | null;
@@ -42,21 +55,27 @@ type PeerSession = {
   syncing: boolean;
 
   connectedAt: number;
+
+  authenticated: boolean;
+
+  localHello: Promise<AuthHello>;
+
+  remoteHello: AuthHello | null;
+
+  localProof: AuthProof | null;
+
+  authenticationExpired: boolean;
 };
 
 type ExchangeCallbacks = {
-
   onDiscoveryChanged: () => void;
-
   onPublicationsChanged: () => void;
-
   onContextRequestsChanged: () => void;
 };
 
 export class GossipExchangeService {
 
-  private peers =
-    new Map<string, PeerSession>();
+  private peers = new Map<string, PeerSession>();
 
   private callbacks: ExchangeCallbacks = {
     onDiscoveryChanged: () => {},
@@ -68,53 +87,196 @@ export class GossipExchangeService {
     this.callbacks = callbacks;
   }
 
+  private isCurrentSession(
+    endpointId: string,
+    session: PeerSession
+  ): boolean {
+
+    return this.peers.get(endpointId) === session;
+  }
+
   // ========================================
   // Send protocol packets
   // ========================================
 
   private async send(
+
     endpointId: string,
-    packet: ProtocolPacket
+
+    packet: ProtocolPacket,
+
+    expectedSession?: PeerSession
+
   ): Promise<void> {
 
-    if (!this.peers.has(endpointId)) {
+    const session =
+      this.peers.get(endpointId);
+
+    if (!session) return;
+
+    if (
+      expectedSession &&
+      session !== expectedSession
+    ) {
+
+      return;
+    }
+
+    if (session.authenticationExpired) {
+      return;
+    }
+
+    const authenticationPacket =
+
+      packet.type === 'hello' ||
+
+      packet.type === 'auth_proof';
+
+    if (
+
+      !authenticationPacket &&
+
+      !session.authenticated
+
+    ) {
+
       return;
     }
 
     await NearbyTransport.sendMessage(
+
       endpointId,
+
       encodePacket(packet)
     );
   }
 
   private async sendHello(
     endpointId: string
-    ): Promise<void> {
+  ): Promise<void> {
 
     const session =
-        this.peers.get(endpointId);
-
-    if (!session) return;
-
-    const localId =
-        await getRoutingIdentity();
+      this.peers.get(endpointId);
 
     if (
-        this.peers.get(endpointId) !== session
+
+      !session ||
+
+      session.authenticationExpired
+
     ) {
-        return;
+
+      return;
     }
 
-    await this.send(endpointId, {
+    const hello =
+      await session.localHello;
 
-        version: 1,
+    if (
+      !this.isCurrentSession(
+        endpointId,
+        session
+      )
+    ) {
+
+      return;
+    }
+
+    await this.send(
+
+      endpointId,
+
+      {
+
+        version: PROTOCOL_CONFIG.VERSION,
 
         type: 'hello',
 
-        peerId: localId,
+        ...hello,
 
-    });
+      },
+
+      session
+    );
+  }
+
+  private async sendAuthProof(
+    endpointId: string
+  ): Promise<void> {
+
+    const session =
+      this.peers.get(endpointId);
+
+    if (
+
+      !session ||
+
+      !session.remoteHello ||
+
+      session.authenticationExpired
+
+    ) {
+
+      return;
     }
+
+    const remoteHello =
+      session.remoteHello;
+
+    const localHello =
+      await session.localHello;
+
+    if (
+      !this.isCurrentSession(
+        endpointId,
+        session
+      )
+    ) {
+
+      return;
+    }
+
+    if (!session.localProof) {
+
+      const proof =
+        await createAuthProof(
+
+          localHello,
+
+          remoteHello
+        );
+
+      if (
+        !this.isCurrentSession(
+          endpointId,
+          session
+        )
+      ) {
+
+        return;
+      }
+
+      session.localProof = proof;
+    }
+
+    await this.send(
+
+      endpointId,
+
+      {
+
+        version: PROTOCOL_CONFIG.VERSION,
+
+        type: 'auth_proof',
+
+        ...session.localProof,
+
+      },
+
+      session
+    );
+  }
+
 
   // ========================================
   // Connection lifecycle
@@ -122,25 +284,36 @@ export class GossipExchangeService {
 
   async onConnected(
     endpointId: string
-    ): Promise<void> {
+  ): Promise<void> {
 
     if (this.peers.has(endpointId)) {
-        return;
+      return;
     }
 
     const session: PeerSession = {
 
-        peerId: null,
+      peerId: null,
 
-        syncing: false,
+      syncing: false,
 
-        connectedAt: Date.now(),
+      connectedAt: Date.now(),
+
+      authenticated: false,
+
+      localHello: createAuthHello(),
+
+      remoteHello: null,
+
+      localProof: null,
+
+      authenticationExpired: false,
+
     };
 
     this.peers.set(endpointId, session);
 
     await this.sendHello(endpointId);
-    }
+  }
 
   onDisconnected(endpointId: string) {
 
@@ -197,7 +370,7 @@ export class GossipExchangeService {
 
         await this.send(endpointId, {
 
-          version: 1,
+          version: PROTOCOL_CONFIG.VERSION,
 
           type: 'gossip',
 
@@ -239,7 +412,7 @@ export class GossipExchangeService {
 
         await this.send(endpointId, {
 
-            version: 1,
+            version: PROTOCOL_CONFIG.VERSION,
 
             type: 'context_request',
 
@@ -284,7 +457,7 @@ export class GossipExchangeService {
 
         await this.send(endpointId, {
 
-            version: 1,
+            version: PROTOCOL_CONFIG.VERSION,
 
             type: 'conversation_message',
 
@@ -350,60 +523,87 @@ export class GossipExchangeService {
 
   async onMessage(
     endpointId: string,
+
     raw: string
+
   ): Promise<void> {
 
     const packet = decodePacket(raw);
 
-    if (!packet) {
-      return;
-    }
+    if (!packet) return;
 
     const session =
       this.peers.get(endpointId);
 
-    if (!session) {
+    if (
+
+      !session ||
+
+      session.authenticationExpired
+
+    ) {
+
+      return;
+    }
+
+    // Authentication packets are allowed
+    // before establishing peer trust.
+
+    if (packet.type === 'hello') {
+
+      await this.handleHello(
+
+        endpointId,
+
+        session,
+
+        {
+
+          peerId: packet.peerId,
+
+          publicKey: packet.publicKey,
+
+          nonce: packet.nonce,
+
+        }
+      );
+
+      return;
+    }
+
+    if (packet.type === 'auth_proof') {
+
+      await this.handleAuthProof(
+
+        endpointId,
+
+        session,
+
+        {
+
+          signature: packet.signature,
+
+        }
+      );
+
+      return;
+    }
+
+    // Reject all application packets
+    // from unauthenticated connections.
+
+    if (
+
+      !session.authenticated ||
+
+      !session.peerId
+
+    ) {
+
       return;
     }
 
     switch (packet.type) {
-
-      case 'hello': {
-
-        const localId =
-          await getRoutingIdentity();
-
-        if (
-          this.peers.get(endpointId) !== session
-        ) {
-          return;
-        }
-
-        if (packet.peerId === localId) {
-          return;
-        }
-
-        // Do not allow identity changes during
-        // an established connection.
-        if (
-          session.peerId &&
-          session.peerId !== packet.peerId
-        ) {
-          return;
-        }
-
-        const firstHandshake =
-        session.peerId === null;
-
-        session.peerId = packet.peerId;
-
-        if (firstHandshake) {
-
-        await this.syncPeer(endpointId);
-        }
-
-        break;
-      }
 
       case 'gossip': {
 
@@ -441,7 +641,7 @@ export class GossipExchangeService {
 
           await this.send(endpointId, {
 
-            version: 1,
+            version: PROTOCOL_CONFIG.VERSION,
 
             type: 'gossip_ack',
 
@@ -475,158 +675,327 @@ export class GossipExchangeService {
         break;
       }
 
-        case 'context_request': {
+      case 'context_request': {
 
-        if (!session.peerId) return;
+      if (!session.peerId) return;
 
-        const result =
-            await receiveContextRequest({
+      const result =
+          await receiveContextRequest({
 
-            id: packet.requestId,
+          id: packet.requestId,
 
-            gossipId: packet.gossipId,
+          gossipId: packet.gossipId,
 
-            requesterRoutingId: session.peerId,
+          requesterRoutingId: session.peerId,
 
-            createdAt: packet.createdAt,
+          createdAt: packet.createdAt,
 
-            expiresAt: packet.expiresAt,
+          expiresAt: packet.expiresAt,
 
-            });
+          });
 
-        if (result === 'inserted') {
+      if (result === 'inserted') {
 
-            this.callbacks.onContextRequestsChanged();
-        }
+          this.callbacks.onContextRequestsChanged();
+      }
 
-        if (
-            this.peers.get(endpointId) !== session
-        ) {
-            return;
-        }
+      if (
+          this.peers.get(endpointId) !== session
+      ) {
+          return;
+      }
 
-        await this.send(endpointId, {
+      await this.send(endpointId, {
 
-            version: 1,
+          version: PROTOCOL_CONFIG.VERSION,
 
-            type: 'context_request_ack',
+          type: 'context_request_ack',
 
-            requestId: packet.requestId,
+          requestId: packet.requestId,
 
-            accepted:
+          accepted:
 
-            result === 'inserted' ||
+          result === 'inserted' ||
 
-            result === 'duplicate',
+          result === 'duplicate',
 
-        });
+      });
 
-        break;
-        }
+      break;
+      }
 
-        case 'context_request_ack': {
+      case 'context_request_ack': {
 
-        if (!session.peerId) return;
+      if (!session.peerId) return;
 
-        const confirmed =
-            await confirmContextRequest(
+      const confirmed =
+          await confirmContextRequest(
 
-            packet.requestId,
+          packet.requestId,
 
-            session.peerId,
+          session.peerId,
 
-            packet.accepted
-            );
+          packet.accepted
+          );
 
-        if (confirmed) {
+      if (confirmed) {
 
-            this.callbacks.onDiscoveryChanged();
-        }
+          this.callbacks.onDiscoveryChanged();
+      }
 
-        break;
-        }
+      break;
+      }
 
-        case 'conversation_message': {
+      case 'conversation_message': {
 
-        if (!session.peerId) return;
+      if (!session.peerId) return;
 
-        const result =
-            await receiveConversationMessage(
+      const result =
+          await receiveConversationMessage(
 
-            packet.messageId,
+          packet.messageId,
 
-            packet.requestId,
+          packet.requestId,
 
-            packet.senderRole,
+          packet.senderRole,
 
-            session.peerId,
+          session.peerId,
 
-            packet.content
-            );
+          packet.content
+          );
 
-        if (result === 'inserted') {
+      if (result === 'inserted') {
 
-            this.callbacks.onDiscoveryChanged();
+          this.callbacks.onDiscoveryChanged();
 
-            this.callbacks.onContextRequestsChanged();
-        }
+          this.callbacks.onContextRequestsChanged();
+      }
 
-        if (
+      if (
 
-            (
-            result === 'inserted' ||
+          (
+          result === 'inserted' ||
 
-            result === 'duplicate'
-            ) &&
+          result === 'duplicate'
+          ) &&
 
-            this.peers.get(endpointId) === session
+          this.peers.get(endpointId) === session
 
-        ) {
+      ) {
 
-            await this.send(endpointId, {
+          await this.send(endpointId, {
 
-            version: 1,
+          version: PROTOCOL_CONFIG.VERSION,
 
-            type: 'conversation_message_ack',
+          type: 'conversation_message_ack',
 
-            messageId: packet.messageId,
+          messageId: packet.messageId,
 
-            requestId: packet.requestId,
+          requestId: packet.requestId,
 
-            senderRole: packet.senderRole,
+          senderRole: packet.senderRole,
 
-            });
-        }
+          });
+      }
 
-        break;
-        }
+      break;
+      }
 
-        case 'conversation_message_ack': {
+      case 'conversation_message_ack': {
 
-        if (!session.peerId) return;
+      if (!session.peerId) return;
 
-        const confirmed =
-            await confirmConversationMessage(
+      const confirmed =
+          await confirmConversationMessage(
 
-            packet.messageId,
+          packet.messageId,
 
-            packet.requestId,
+          packet.requestId,
 
-            packet.senderRole,
+          packet.senderRole,
 
-            session.peerId
-            );
+          session.peerId
+          );
 
-        if (confirmed) {
+      if (confirmed) {
 
-            this.callbacks.onDiscoveryChanged();
+          this.callbacks.onDiscoveryChanged();
 
-            this.callbacks.onContextRequestsChanged();
-        }
+          this.callbacks.onContextRequestsChanged();
+      }
 
-        break;
-        }
+      break;
+      }
 
     }
   }
+
+
+  private async handleHello(
+
+    endpointId: string,
+
+    session: PeerSession,
+
+    remoteHello: AuthHello
+
+  ): Promise<void> {
+
+    const localHello =
+      await session.localHello;
+
+    const valid =
+      await validateAuthHello(remoteHello);
+
+    if (
+      !this.isCurrentSession(
+        endpointId,
+        session
+      )
+    ) {
+
+      return;
+    }
+
+    if (
+
+      !valid ||
+
+      remoteHello.peerId === localHello.peerId ||
+
+      session.authenticationExpired
+
+    ) {
+
+      return;
+    }
+
+    // Keep the remote identity and challenge
+    // immutable throughout the connection.
+    if (session.remoteHello) {
+
+      const previous = session.remoteHello;
+
+      if (
+
+        previous.peerId !== remoteHello.peerId ||
+
+        previous.publicKey !== remoteHello.publicKey ||
+
+        previous.nonce !== remoteHello.nonce
+
+      ) {
+
+        return;
+      }
+
+    } else {
+
+      session.remoteHello = remoteHello;
+    }
+
+    if (!session.authenticated) {
+
+      await this.sendAuthProof(endpointId);
+    }
+  }
+
+
+  private async handleAuthProof(
+
+    endpointId: string,
+
+    session: PeerSession,
+
+    proof: AuthProof
+
+  ): Promise<void> {
+
+    if (
+
+      !session.remoteHello ||
+
+      session.authenticationExpired ||
+
+      session.authenticated
+
+    ) {
+
+      return;
+    }
+
+    const remoteHello =
+      session.remoteHello;
+
+    const localHello =
+      await session.localHello;
+
+    const valid =
+      await verifyAuthProof(
+
+        localHello,
+
+        remoteHello,
+
+        proof
+      );
+
+    if (
+      !this.isCurrentSession(
+        endpointId,
+        session
+      )
+    ) {
+
+      return;
+    }
+
+    if (
+
+      !valid ||
+
+      session.authenticationExpired ||
+
+      session.authenticated
+
+    ) {
+
+      return;
+    }
+
+    // Ensure our own proof is sent as well.
+    await this.sendAuthProof(endpointId);
+
+    if (
+
+      !this.isCurrentSession(
+        endpointId,
+        session
+      ) ||
+
+      session.authenticationExpired ||
+
+      session.authenticated
+
+    ) {
+
+      return;
+    }
+
+    session.peerId =
+      remoteHello.peerId;
+
+    session.authenticated = true;
+
+    if (__DEV__) {
+
+      console.log(
+        '[Security] Peer authenticated.'
+      );
+    }
+
+    await this.syncPeer(endpointId);
+  }
+
+
 }

@@ -1,19 +1,38 @@
+
 import type {
   ConversationRole,
 } from './conversation.types';
 
-export type HelloPacket = {
+import type {
+  AuthHello,
+  AuthProof,
+} from '../services/security/peerAuthentication';
 
-  version: 1;
+// ========================================
+// Authentication packets
+// ========================================
+
+export type HelloPacket = AuthHello & {
+
+  version: 2;
 
   type: 'hello';
-
-  peerId: string;
 };
+
+export type AuthProofPacket = AuthProof & {
+
+  version: 2;
+
+  type: 'auth_proof';
+};
+
+// ========================================
+// Gossip packets
+// ========================================
 
 export type GossipPacket = {
 
-  version: 1;
+  version: 2;
 
   type: 'gossip';
 
@@ -28,16 +47,20 @@ export type GossipPacket = {
 
 export type GossipAckPacket = {
 
-  version: 1;
+  version: 2;
 
   type: 'gossip_ack';
 
   gossipId: string;
 };
 
+// ========================================
+// Context request packets
+// ========================================
+
 export type ContextRequestPacket = {
 
-  version: 1;
+  version: 2;
 
   type: 'context_request';
 
@@ -52,7 +75,7 @@ export type ContextRequestPacket = {
 
 export type ContextRequestAckPacket = {
 
-  version: 1;
+  version: 2;
 
   type: 'context_request_ack';
 
@@ -61,9 +84,13 @@ export type ContextRequestAckPacket = {
   accepted: boolean;
 };
 
+// ========================================
+// Conversation packets
+// ========================================
+
 export type ConversationMessagePacket = {
 
-  version: 1;
+  version: 2;
 
   type: 'conversation_message';
 
@@ -78,7 +105,7 @@ export type ConversationMessagePacket = {
 
 export type ConversationMessageAckPacket = {
 
-  version: 1;
+  version: 2;
 
   type: 'conversation_message_ack';
 
@@ -89,8 +116,13 @@ export type ConversationMessageAckPacket = {
   senderRole: ConversationRole;
 };
 
+// ========================================
+// Protocol union
+// ========================================
+
 export type ProtocolPacket =
   | HelloPacket
+  | AuthProofPacket
   | GossipPacket
   | GossipAckPacket
   | ContextRequestPacket

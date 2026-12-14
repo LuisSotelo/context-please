@@ -18,6 +18,15 @@ const UUID_PATTERN =
 const PEER_ID_PATTERN =
   /^[0-9a-f]{64}$/i;
 
+const PUBLIC_KEY_PATTERN =
+  /^[0-9a-f]{64}$/;
+
+const NONCE_PATTERN =
+  /^[0-9a-f]{64}$/;
+
+const SIGNATURE_PATTERN =
+  /^[0-9a-f]{128}$/;
+
 function isUuid(
   value: unknown
 ): value is string {
@@ -67,20 +76,67 @@ export function decodePacket(
 
     switch (data.type) {
 
-      case 'hello':
+      case 'hello': {
 
         if (
+
           typeof data.peerId !== 'string' ||
-          !PEER_ID_PATTERN.test(data.peerId)
+
+          !PEER_ID_PATTERN.test(data.peerId) ||
+
+          typeof data.publicKey !== 'string' ||
+
+          !PUBLIC_KEY_PATTERN.test(data.publicKey) ||
+
+          typeof data.nonce !== 'string' ||
+
+          !NONCE_PATTERN.test(data.nonce)
+
         ) {
+
           return null;
         }
 
         return {
-          version: 1,
+
+          version: PROTOCOL_CONFIG.VERSION,
+
           type: 'hello',
+
           peerId: data.peerId.toLowerCase(),
+
+          publicKey: data.publicKey,
+
+          nonce: data.nonce,
+
         };
+      }
+
+
+      case 'auth_proof': {
+
+        if (
+
+          typeof data.signature !== 'string' ||
+
+          !SIGNATURE_PATTERN.test(data.signature)
+
+        ) {
+
+          return null;
+        }
+
+        return {
+
+          version: PROTOCOL_CONFIG.VERSION,
+
+          type: 'auth_proof',
+
+          signature: data.signature,
+
+        };
+      }
+
 
       case 'gossip': {
 
@@ -107,6 +163,8 @@ export function decodePacket(
 
           data.expiresAt <= data.createdAt ||
 
+          data.createdAt <= 0 ||
+
           data.expiresAt - data.createdAt >
             GOSSIP_EXPIRATION.PUBLICATION
         ) {
@@ -115,7 +173,7 @@ export function decodePacket(
         }
 
         return {
-          version: 1,
+          version: PROTOCOL_CONFIG.VERSION,
           type: 'gossip',
           gossipId: data.gossipId.toLowerCase(),
           content: data.content.trim(),
@@ -131,7 +189,7 @@ export function decodePacket(
         }
 
         return {
-          version: 1,
+          version: PROTOCOL_CONFIG.VERSION,
           type: 'gossip_ack',
           gossipId: data.gossipId.toLowerCase(),
         };
@@ -170,7 +228,7 @@ export function decodePacket(
 
         return {
 
-            version: 1,
+            version: PROTOCOL_CONFIG.VERSION,
 
             type: 'context_request',
 
@@ -202,7 +260,7 @@ export function decodePacket(
 
         return {
 
-            version: 1,
+            version: PROTOCOL_CONFIG.VERSION,
 
             type: 'context_request_ack',
 
@@ -241,7 +299,7 @@ export function decodePacket(
 
         return {
 
-            version: 1,
+            version: PROTOCOL_CONFIG.VERSION,
 
             type: 'conversation_message',
 
@@ -278,7 +336,7 @@ export function decodePacket(
 
         return {
 
-            version: 1,
+            version: PROTOCOL_CONFIG.VERSION,
 
             type: 'conversation_message_ack',
 

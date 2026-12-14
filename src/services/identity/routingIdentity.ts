@@ -1,44 +1,19 @@
 
-import * as Crypto from 'expo-crypto';
-
 import {
-  getDeviceIdentity,
-} from './identity.service';
-
-let routingIdentityPromise:
-  Promise<string> | null = null;
+  getPublicIdentity,
+} from '../security/signingIdentity';
 
 /**
- * Derive a temporary application-level routing identity.
+ * Return the cryptographic routing identity.
  *
- * This is a prototype pseudonym, not an authenticated
- * cryptographic identity.
+ * The peer ID is derived from the Ed25519
+ * public key rather than the local device UUID.
  */
-export function getRoutingIdentity():
+export async function getRoutingIdentity():
   Promise<string> {
 
-  if (!routingIdentityPromise) {
+  const identity =
+    await getPublicIdentity();
 
-    routingIdentityPromise = (async () => {
-
-      const deviceId =
-        await getDeviceIdentity();
-
-      return Crypto.digestStringAsync(
-
-        Crypto.CryptoDigestAlgorithm.SHA256,
-
-        `context-please:routing:v1:${deviceId}`
-
-      );
-
-    })().catch(error => {
-
-      routingIdentityPromise = null;
-
-      throw error;
-    });
-  }
-
-  return routingIdentityPromise;
+  return identity.peerId;
 }

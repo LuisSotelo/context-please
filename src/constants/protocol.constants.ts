@@ -1,6 +1,6 @@
 export const PROTOCOL_CONFIG = {
 
-  VERSION: 1,
+  VERSION: 2,
 
   // Maximum allowed serialized packet size.
   MAX_PACKET_BYTES: 4096,
@@ -10,5 +10,7 @@ export const PROTOCOL_CONFIG = {
 
   // Allow minor clock differences between devices.
   CLOCK_TOLERANCE: 5 * 60 * 1000,
+
+  AUTH_TIMEOUT: 30_000,
 
 } as const;
