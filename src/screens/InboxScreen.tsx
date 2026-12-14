@@ -34,6 +34,10 @@ import {
   ConversationThread,
 } from '../components/ConversationThread';
 
+import {
+  BlockPeerButton,
+} from '../components/BlockPeerButton';
+
 const REQUEST_LABELS:
   Record<ContextRequestStatus, string> = {
 
@@ -65,6 +69,10 @@ type InboxScreenProps = {
   onClose: (
     conversationId: string
   ) => Promise<void>;
+
+  onBlockPeer: (
+    peerId: string
+  ) => Promise<void>;
 };
 
 export function InboxScreen({
@@ -73,6 +81,7 @@ export function InboxScreen({
   processing,
   error,
   onClose,
+  onBlockPeer,
 }: InboxScreenProps) {
 
 // ========================================
@@ -262,6 +271,12 @@ function handleUnfollow(conversationId: string) {
             </Text>
 
             </Pressable>
+
+            <BlockPeerButton
+              peerId={conversation.authorRoutingId}
+              onBlock={onBlockPeer}
+              disabled={processing}
+            />
 
           </View>
 

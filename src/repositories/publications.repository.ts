@@ -20,6 +20,10 @@ import type {
   PublishResult,
 } from '../types/publication.types';
 
+import {
+  isPeerBlockedInDatabase,
+} from './privacy.repository';
+
 // ========================================
 // Date utilities
 // ========================================
@@ -358,6 +362,10 @@ export function reservePublicationsForPeer(
 
     await db.withExclusiveTransactionAsync(
       async transaction => {
+        if (await isPeerBlockedInDatabase(transaction, peerId)) {
+          return;
+        }
+
 
         const publications =
           await transaction.getAllAsync<Publication>(
@@ -473,6 +481,10 @@ export function confirmGossipDelivery(
 
     await db.withExclusiveTransactionAsync(
       async transaction => {
+        if (await isPeerBlockedInDatabase(transaction, peerId)) {
+          return;
+        }
+
 
         const result =
           await transaction.runAsync(

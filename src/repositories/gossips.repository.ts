@@ -23,6 +23,10 @@ import {
   enqueueDatabaseWrite,
 } from '../services/database/writeQueue';
 
+import {
+  isPeerBlockedInDatabase,
+} from './privacy.repository';
+
 // Serialize discovery operations.
 function enqueue<T>(
   operation: () => Promise<T>
@@ -102,6 +106,11 @@ export function receiveGossip(
 
     await db.withExclusiveTransactionAsync(
       async transaction => {
+        if (gossip.authorRoutingId && await isPeerBlockedInDatabase(transaction, gossip.authorRoutingId)) {
+          result = 'invalid';
+          return;
+        }
+
 
         // Ignore previously encountered gossips.
         const existing =
@@ -249,6 +258,10 @@ export function decideGossip(
           );
 
         if (!gossip) return;
+        if (gossip.authorRoutingId && await isPeerBlockedInDatabase(transaction, gossip.authorRoutingId)) {
+          return;
+        }
+
 
         // Prevent accepting expired content.
         if (gossip.expiresAt <= now) {

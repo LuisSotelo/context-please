@@ -25,6 +25,10 @@ import type {
   ReceiveMessageResult,
 } from '../types/conversation.types';
 
+import {
+  isPeerBlockedInDatabase,
+} from './privacy.repository';
+
 type ParentConversation = {
 
   id: string;
@@ -284,6 +288,10 @@ export function queueConversationMessage(
             return;
           }
 
+          if (await isPeerBlockedInDatabase(transaction, parent.peerId)) {
+            return;
+          }
+
           // The requester must wait for
           // the author's first reply.
           if (
@@ -373,6 +381,10 @@ export function getQueuedMessagesForPeer(
   return enqueueDatabaseWrite(async () => {
 
     const db = await getDatabase();
+    if (await isPeerBlockedInDatabase(db, peerId)) {
+      return [];
+    }
+
 
     const now = Date.now();
 
@@ -485,6 +497,10 @@ export function receiveConversationMessage(
 
       await db.withExclusiveTransactionAsync(
         async transaction => {
+          if (await isPeerBlockedInDatabase(transaction, peerId)) {
+            return;
+          }
+
 
           const now = Date.now();
 
@@ -622,6 +638,10 @@ export function confirmConversationMessage(
 
     await db.withExclusiveTransactionAsync(
       async transaction => {
+        if (await isPeerBlockedInDatabase(transaction, peerId)) {
+          return;
+        }
+
 
         const now = Date.now();
 

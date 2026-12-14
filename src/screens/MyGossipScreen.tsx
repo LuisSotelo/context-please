@@ -40,6 +40,10 @@ import type {
   IncomingContextRequest,
 } from '../types/context.types';
 
+import {
+  BlockedPeersPanel,
+} from '../components/BlockedPeersPanel';
+
 type MyGossipScreenProps = {
 
   draft: string;
@@ -67,6 +71,12 @@ type MyGossipScreenProps = {
   contextRequestsLoading: boolean;
 
   contextRequestsError: string | null;
+
+  onBlockPeer: (
+    peerId: string
+  ) => Promise<void>;
+
+  privacyRevision: number;
 };
 
 export function MyGossipScreen({
@@ -95,7 +105,9 @@ export function MyGossipScreen({
 
   contextRequestsLoading,
 
-  contextRequestsError
+  contextRequestsError,
+  onBlockPeer,
+  privacyRevision,
 
 }: MyGossipScreenProps) {
 
@@ -337,6 +349,7 @@ export function MyGossipScreen({
         <ContextRequestCard
         key={request.id}
         request={request}
+        onBlockPeer={onBlockPeer}
         />
 
     ))
@@ -390,6 +403,12 @@ export function MyGossipScreen({
         ))
 
       )}
+
+      <View style={styles.divider} />
+
+      <BlockedPeersPanel
+        key={privacyRevision}
+      />
 
     </View>
   );

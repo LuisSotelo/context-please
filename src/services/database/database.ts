@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 const DATABASE_NAME = 'context-please.db';
-const DATABASE_VERSION = 6;
+const DATABASE_VERSION = 7;
 
 let databasePromise:
   Promise<SQLite.SQLiteDatabase> | null = null;
@@ -466,6 +466,52 @@ async function initializeDatabase():
         'Database migration v6 completed.'
     );
     }
+
+    // Migration 7: Persistent peer blocking.
+    if (currentVersion < 7) {
+
+    await db.withExclusiveTransactionAsync(
+        async transaction => {
+
+        await transaction.execAsync(`
+
+            CREATE TABLE IF NOT EXISTS blocked_peers (
+
+            peerId TEXT PRIMARY KEY NOT NULL
+
+                CHECK (
+                length(peerId) = 64
+                ),
+
+            blockedAt INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_blocked_peers_date
+
+            ON blocked_peers(blockedAt DESC);
+
+            CREATE INDEX IF NOT EXISTS
+            idx_gossips_author
+
+            ON gossips(authorRoutingId);
+
+            CREATE INDEX IF NOT EXISTS
+            idx_context_requests_requester
+
+            ON context_requests(requesterRoutingId);
+
+            PRAGMA user_version = 7;
+
+        `);
+        }
+    );
+
+    console.log(
+        'Database migration v7 completed.'
+    );
+    }
+
 
 
     console.log('Local database initialized.');

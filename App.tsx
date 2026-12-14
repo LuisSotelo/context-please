@@ -59,12 +59,23 @@ import {
   useContextRequests,
 } from './src/hooks/useContextRequests';
 
+import {
+  blockPeer,
+} from './src/repositories/privacy.repository';
+
+import {
+  getRoutingIdentity,
+} from './src/services/identity/routingIdentity';
+
 export default function App() {
   const [activeTab, setActiveTab] =
     useState<AppTab>('discover');
 
   const [gossipDraft, setGossipDraft] =
     useState('');
+
+  const [privacyRevision, setPrivacyRevision] =
+    useState(0);
 
   const {
     deviceId,
@@ -264,6 +275,7 @@ export default function App() {
             onAccept={handleAcceptGossip}
             onDismiss={dismiss}
             onRefresh={refreshDiscovery}
+            onBlockPeer={handleBlockPeer}
           />
 
         );
@@ -282,6 +294,7 @@ export default function App() {
             error={discoveryError}
 
             onClose={unfollow}
+            onBlockPeer={handleBlockPeer}
 
           />
 
@@ -305,6 +318,8 @@ export default function App() {
             onDraftChange={setGossipDraft}
             onPublish={handlePublishGossip}
             onWithdraw={withdraw}
+            onBlockPeer={handleBlockPeer}
+            privacyRevision={privacyRevision}
           />
 
         );
@@ -333,6 +348,49 @@ export default function App() {
   // Attempt immediate delivery to connected peers.
   void syncPublications();
 }
+
+
+  async function handleBlockPeer(
+    peerId: string
+  ): Promise<void> {
+
+    const localPeerId =
+      await getRoutingIdentity();
+
+    if (peerId === localPeerId) {
+
+      throw new Error(
+        'Cannot block local identity.'
+      );
+    }
+
+    const result =
+      await blockPeer(peerId);
+
+    if (result === 'invalid') {
+
+      throw new Error(
+        'Invalid participant identity.'
+      );
+    }
+
+    setPrivacyRevision(
+      previous => previous + 1
+    );
+
+    await Promise.all([
+
+      refreshDiscovery(),
+
+      refreshContextRequests(),
+
+    ]);
+
+    // Prompt the transport to invalidate
+    // any matching secure session.
+    void syncPublications();
+  }
+
 
   // ========================================
   // Application layout

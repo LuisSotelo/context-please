@@ -24,13 +24,22 @@ import {
   ConversationThread,
 } from './ConversationThread';
 
+import {
+  BlockPeerButton,
+} from './BlockPeerButton';
+
 type ContextRequestCardProps = {
 
   request: IncomingContextRequest;
+
+  onBlockPeer: (
+    peerId: string
+  ) => Promise<void>;
 };
 
 export function ContextRequestCard({
   request,
+  onBlockPeer,
 }: ContextRequestCardProps) {
 
   return (
@@ -91,6 +100,11 @@ export function ContextRequestCard({
             request.status === 'pending' ||
             request.status === 'answered'
         }
+        />
+
+        <BlockPeerButton
+          peerId={request.requesterRoutingId}
+          onBlock={onBlockPeer}
         />
 
     </View>
