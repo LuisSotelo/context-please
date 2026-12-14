@@ -9,7 +9,13 @@ import {
 } from '../../constants/protocol.constants';
 
 import type {
+
   ProtocolPacket,
+
+  WirePacket,
+
+  SecurePayload,
+
 } from '../../types/protocol.types';
 
 const UUID_PATTERN =
@@ -90,7 +96,13 @@ export function decodePacket(
 
           typeof data.nonce !== 'string' ||
 
-          !NONCE_PATTERN.test(data.nonce)
+          !NONCE_PATTERN.test(data.nonce) ||
+
+          typeof data.ephemeralPublicKey !== 'string' ||
+
+          !PUBLIC_KEY_PATTERN.test(
+            data.ephemeralPublicKey
+          )
 
         ) {
 
@@ -108,6 +120,9 @@ export function decodePacket(
           publicKey: data.publicKey,
 
           nonce: data.nonce,
+
+          ephemeralPublicKey:
+            data.ephemeralPublicKey,
 
         };
       }
@@ -351,6 +366,90 @@ export function decodePacket(
         };
     }
 
+    case 'secure_ready': {
+
+      if (
+
+        typeof data.sessionId !== 'string' ||
+
+        !/^[0-9a-f]{64}$/.test(
+          data.sessionId
+        )
+
+      ) {
+
+        return null;
+      }
+
+      return {
+
+        version: PROTOCOL_CONFIG.VERSION,
+
+        type: 'secure_ready',
+
+        sessionId: data.sessionId,
+
+      };
+    }
+
+
+    case 'encrypted': {
+
+      if (
+
+        typeof data.sessionId !== 'string' ||
+
+        !/^[0-9a-f]{64}$/.test(
+          data.sessionId
+        ) ||
+
+        !Number.isSafeInteger(data.sequence) ||
+
+        data.sequence <= 0 ||
+
+        data.sequence > 0xffffffff ||
+
+        typeof data.nonce !== 'string' ||
+
+        !/^[0-9a-f]{48}$/.test(
+          data.nonce
+        ) ||
+
+        typeof data.ciphertext !== 'string' ||
+
+        data.ciphertext.length < 34 ||
+
+        data.ciphertext.length > 3632 ||
+
+        data.ciphertext.length % 2 !== 0 ||
+
+        !/^[0-9a-f]+$/.test(
+          data.ciphertext
+        )
+
+      ) {
+
+        return null;
+      }
+
+      return {
+
+        version: PROTOCOL_CONFIG.VERSION,
+
+        type: 'encrypted',
+
+        sessionId: data.sessionId,
+
+        sequence: data.sequence,
+
+        nonce: data.nonce,
+
+        ciphertext: data.ciphertext,
+
+      };
+    }
+
+
       default:
 
         return null;
@@ -361,3 +460,73 @@ export function decodePacket(
     return null;
   }
 }
+
+
+/**
+ * Decode packets received directly from
+ * Nearby Connections.
+ *
+ * Plaintext application packets are forbidden.
+ */
+export function decodeWirePacket(
+  raw: string
+): WirePacket | null {
+
+  const packet =
+    decodePacket(raw);
+
+  if (!packet) return null;
+
+  switch (packet.type) {
+
+    case 'hello':
+
+    case 'auth_proof':
+
+    case 'encrypted':
+
+      return packet;
+
+    default:
+
+      return null;
+  }
+}
+
+/**
+ * Decode an already authenticated and
+ * decrypted application payload.
+ */
+export function decodeSecurePayload(
+  plaintext: string
+): SecurePayload | null {
+
+  const packet =
+    decodePacket(plaintext);
+
+  if (!packet) return null;
+
+  switch (packet.type) {
+
+    case 'secure_ready':
+
+    case 'gossip':
+
+    case 'gossip_ack':
+
+    case 'context_request':
+
+    case 'context_request_ack':
+
+    case 'conversation_message':
+
+    case 'conversation_message_ack':
+
+      return packet;
+
+    default:
+
+      return null;
+  }
+}
+
