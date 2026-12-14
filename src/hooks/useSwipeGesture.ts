@@ -37,9 +37,12 @@ export function useSwipeGesture(
 
   const { width } = useWindowDimensions();
 
-  const position = useRef(
-    new Animated.ValueXY({ x: 0, y: 0 })
-  ).current;
+  const [position] = useState(() =>
+    new Animated.ValueXY({
+      x: 0,
+      y: 0,
+    })
+  );
 
   const [animating, setAnimating] =
     useState(false);
@@ -221,6 +224,8 @@ export function useSwipeGesture(
     // Configure touch gestures
     // ========================================
 
+    // Gesture callbacks access refs only during touch events.
+    // eslint-disable-next-line react-hooks/refs
     const responder = PanResponder.create({
 
       onStartShouldSetPanResponder:

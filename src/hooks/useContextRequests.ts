@@ -64,7 +64,12 @@ export function useContextRequests() {
 
     mounted.current = true;
 
-    void refresh();
+    // Schedule the initial database refresh.
+    const initialRefresh = setTimeout(() => {
+
+      void refresh();
+
+    }, 0);
 
     const subscription =
       AppState.addEventListener(
@@ -92,6 +97,8 @@ export function useContextRequests() {
       subscription.remove();
 
       clearInterval(interval);
+
+      clearTimeout(initialRefresh);
     };
 
   }, [refresh]);

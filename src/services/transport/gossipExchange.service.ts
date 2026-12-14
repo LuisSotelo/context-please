@@ -58,9 +58,15 @@ export class GossipExchangeService {
   private peers =
     new Map<string, PeerSession>();
 
-  constructor(
-    private readonly callbacks: ExchangeCallbacks
-  ) {}
+  private callbacks: ExchangeCallbacks = {
+    onDiscoveryChanged: () => {},
+    onPublicationsChanged: () => {},
+    onContextRequestsChanged: () => {},
+  };
+
+  setCallbacks(callbacks: ExchangeCallbacks): void {
+    this.callbacks = callbacks;
+  }
 
   // ========================================
   // Send protocol packets
