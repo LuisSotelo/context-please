@@ -233,17 +233,23 @@ export function receiveContextRequest(
                 createdAt,
                 receivedAt,
                 expiresAt,
+                lastActivityAt,
                 status
-              )
-              VALUES (?, ?, ?, ?, ?, ?, 'pending')
+                )
+
+                VALUES (
+                ?, ?, ?, ?, ?, ?, ?,
+                'pending'
+                )
             `,
             request.id,
             request.gossipId,
             request.requesterRoutingId,
             request.createdAt,
             now,
-            expiresAt
-          );
+            expiresAt,
+            now
+            );
 
           result = 'inserted';
 
@@ -322,10 +328,24 @@ export function getIncomingContextRequests():
 
         SET status = 'expired'
 
-        WHERE status = 'pending'
-          AND expiresAt <= ?
+        WHERE
+
+          (
+            status = 'pending'
+
+            AND expiresAt <= ?
+          )
+
+          OR
+
+          (
+            status = 'answered'
+
+            AND lastActivityAt <= ?
+          )
       `,
-      now
+      now,
+      now - GOSSIP_EXPIRATION.INACTIVITY
     );
 
     return db.getAllAsync<IncomingContextRequest>(
@@ -339,15 +359,17 @@ export function getIncomingContextRequests():
         FROM context_requests r
 
         INNER JOIN publications p
+
           ON p.id = r.gossipId
 
-        WHERE r.status = 'pending'
+        WHERE r.status IN (
+          'pending',
+          'answered'
+        )
 
-          AND r.expiresAt > ?
-
-        ORDER BY r.receivedAt DESC
-      `,
-      now
+        ORDER BY r.lastActivityAt DESC
+      `
     );
   });
 }
+

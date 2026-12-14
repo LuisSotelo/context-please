@@ -354,17 +354,21 @@ export function useNearby(
         }
       );
 
-    // Disable discovery in the background.
+    //Keep discovery in background mode
     const appStateSubscription =
       AppState.addEventListener(
         'change',
-        state => {
+        nextState => {
+
+          // Resume synchronization when returning
+          // to the application.
           if (
-            state === 'background' &&
+            nextState === 'active' &&
             running.current
           ) {
-            stop();
+            void syncPublications();
           }
+
         }
       );
 
@@ -440,10 +444,19 @@ export function useNearby(
         );
       }
 
-      if (AppState.currentState === 'background') {
+      if (AppState.currentState !== 'active') {
         throw new Error(
           'Return to the app before starting discovery.'
         );
+      }
+
+      await NearbyTransport.startBackgroundMode();
+
+      if (session !== generation.current) {
+
+        NearbyTransport.stopAll();
+
+        return;
       }
 
       // Enable native event processing before

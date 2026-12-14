@@ -11,6 +11,9 @@ import com.google.android.gms.nearby.connection.*
 import java.util.UUID
 import org.json.JSONObject
 
+import android.content.Intent
+import android.os.Build
+
 class NearbyTransportModule : Module() {
 
     companion object {
@@ -26,7 +29,9 @@ class NearbyTransportModule : Module() {
 
     private val client by lazy {
         Nearby.getConnectionsClient(
-            requireNotNull(appContext.reactContext)
+            requireNotNull(
+                appContext.reactContext
+            ).applicationContext
         )
     }
 
@@ -291,14 +296,18 @@ class NearbyTransportModule : Module() {
     // Stop networking and clear session state.
     private fun stopTransport() {
 
-        active = false
+    active = false
 
+    try {
         client.stopDiscovery()
         client.stopAdvertising()
         client.stopAllEndpoints()
-
+    } finally {
         pendingConnections.clear()
         connectedPeers.clear()
+
+            stopGossipForegroundService()
+        }
     }
 
     override fun definition() = ModuleDefinition {
@@ -446,6 +455,20 @@ class NearbyTransportModule : Module() {
             }
         }
 
+        AsyncFunction("startBackgroundMode") {
+
+            startGossipForegroundService()
+
+            true
+        }
+
+        AsyncFunction("stopBackgroundMode") {
+
+            stopGossipForegroundService()
+
+            true
+        }
+
         Function("stopAdvertising") {
             client.stopAdvertising()
         }
@@ -461,7 +484,48 @@ class NearbyTransportModule : Module() {
         OnDestroy {
             if (active) {
                 stopTransport()
+            } else {
+                stopGossipForegroundService()
             }
         }
+    }
+
+    private fun startGossipForegroundService() {
+
+        val context = requireNotNull(
+            appContext.reactContext
+        ).applicationContext
+
+        val intent = Intent(
+            context,
+            GossipForegroundService::class.java
+        )
+
+        if (
+            Build.VERSION.SDK_INT >=
+            Build.VERSION_CODES.O
+        ) {
+
+            context.startForegroundService(intent)
+
+        } else {
+
+            context.startService(intent)
+        }
+    }
+
+    private fun stopGossipForegroundService() {
+
+        val context =
+            appContext.reactContext
+                ?.applicationContext
+                ?: return
+
+        val intent = Intent(
+            context,
+            GossipForegroundService::class.java
+        )
+
+        context.stopService(intent)
     }
 }

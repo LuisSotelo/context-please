@@ -441,3 +441,28 @@ export async function expireConversations():
   });
 }
 
+// ========================================
+// Close a followed gossip conversation
+// ========================================
+
+export function closeConversation(
+  conversationId: string
+): Promise<boolean> {
+
+  return enqueue(async () => {
+
+    const db = await getDatabase();
+
+    const result = await db.runAsync(
+      `
+        UPDATE conversations
+        SET status = 'closed'
+        WHERE id = ?
+          AND status IN ('pending', 'active')
+      `,
+      conversationId
+    );
+
+    return result.changes > 0;
+  });
+}

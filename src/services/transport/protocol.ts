@@ -214,6 +214,84 @@ export function decodePacket(
         };
         }
 
+    case 'conversation_message': {
+
+        if (
+
+            !isUuid(data.messageId) ||
+
+            !isUuid(data.requestId) ||
+
+            (
+            data.senderRole !== 'author' &&
+            data.senderRole !== 'requester'
+            ) ||
+
+            typeof data.content !== 'string' ||
+
+            !data.content.trim() ||
+
+            data.content.length >
+            GOSSIP_LIMITS.MAX_CHARACTERS
+
+        ) {
+
+            return null;
+        }
+
+        return {
+
+            version: 1,
+
+            type: 'conversation_message',
+
+            messageId:
+            data.messageId.toLowerCase(),
+
+            requestId:
+            data.requestId.toLowerCase(),
+
+            senderRole: data.senderRole,
+
+            content: data.content.trim(),
+
+        };
+        }
+
+    case 'conversation_message_ack': {
+
+        if (
+
+            !isUuid(data.messageId) ||
+
+            !isUuid(data.requestId) ||
+
+            (
+            data.senderRole !== 'author' &&
+            data.senderRole !== 'requester'
+            )
+
+        ) {
+
+            return null;
+        }
+
+        return {
+
+            version: 1,
+
+            type: 'conversation_message_ack',
+
+            messageId:
+            data.messageId.toLowerCase(),
+
+            requestId:
+            data.requestId.toLowerCase(),
+
+            senderRole: data.senderRole,
+
+        };
+    }
 
       default:
 

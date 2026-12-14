@@ -74,14 +74,20 @@ export default function App() {
   } = useIdentity();
 
   const {
+
     gossips,
     conversations,
+
     loading: discoveryLoading,
     processing: discoveryProcessing,
     error: discoveryError,
+
     refresh: refreshDiscovery,
+
     accept,
     dismiss,
+    unfollow,
+
   } = useDiscovery();
 
   const {
@@ -267,9 +273,16 @@ export default function App() {
         return (
 
           <InboxScreen
+
             conversations={conversations}
+
             loading={discoveryLoading}
+            processing={discoveryProcessing}
+
             error={discoveryError}
+
+            onClose={unfollow}
+
           />
 
         );
@@ -374,7 +387,7 @@ export default function App() {
 
         <Footer
           deviceId={deviceId}
-          version="v0.8.0-alpha"
+          version="v0.8.2-alpha"
         />
 
       </SafeAreaView>

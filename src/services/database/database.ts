@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 const DATABASE_NAME = 'context-please.db';
-const DATABASE_VERSION = 5;
+const DATABASE_VERSION = 6;
 
 let databasePromise:
   Promise<SQLite.SQLiteDatabase> | null = null;
@@ -359,6 +359,111 @@ async function initializeDatabase():
 
     console.log(
         'Database migration v5 completed.'
+    );
+    }
+
+
+    // Migration 6: Persistent conversation messages.
+    if (currentVersion < 6) {
+
+    await db.withExclusiveTransactionAsync(
+        async transaction => {
+
+        await transaction.execAsync(`
+
+            ALTER TABLE context_requests
+
+            ADD COLUMN lastActivityAt INTEGER
+            NOT NULL DEFAULT 0;
+
+            UPDATE context_requests
+
+            SET lastActivityAt = receivedAt
+
+            WHERE lastActivityAt = 0;
+
+
+            CREATE TABLE IF NOT EXISTS
+            conversation_messages (
+
+            id TEXT PRIMARY KEY NOT NULL,
+
+            requestId TEXT NOT NULL,
+
+            role TEXT NOT NULL
+                CHECK (
+                role IN (
+                    'author',
+                    'requester'
+                )
+                ),
+
+            peerId TEXT NOT NULL,
+
+            content TEXT NOT NULL
+                CHECK (
+                length(content) BETWEEN 1 AND 280
+                ),
+
+            direction TEXT NOT NULL
+                CHECK (
+                direction IN (
+                    'incoming',
+                    'outgoing'
+                )
+                ),
+
+            createdAt INTEGER NOT NULL,
+
+            deliveryStatus TEXT NOT NULL
+                CHECK (
+                deliveryStatus IN (
+                    'queued',
+                    'delivered',
+                    'expired'
+                )
+                )
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_conversation_messages_thread
+
+            ON conversation_messages(
+            requestId,
+            role,
+            createdAt
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_conversation_messages_delivery
+
+            ON conversation_messages(
+            peerId,
+            deliveryStatus,
+            createdAt
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS
+            idx_single_pending_message
+
+            ON conversation_messages(
+            requestId,
+            role
+            )
+
+            WHERE direction = 'outgoing'
+
+            AND deliveryStatus = 'queued';
+
+
+            PRAGMA user_version = 6;
+
+        `);
+        }
+    );
+
+    console.log(
+        'Database migration v6 completed.'
     );
     }
 

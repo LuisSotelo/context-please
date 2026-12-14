@@ -1,4 +1,3 @@
-
 import {
   View,
   Text,
@@ -21,6 +20,10 @@ import {
   FONT_WEIGHT,
 } from '../theme/typography';
 
+import {
+  ConversationThread,
+} from './ConversationThread';
+
 type ContextRequestCardProps = {
 
   request: IncomingContextRequest;
@@ -37,7 +40,13 @@ export function ContextRequestCard({
       <View style={styles.header}>
 
         <Text style={styles.title}>
-          Someone wants context!
+
+        {request.status === 'answered'
+
+            ? 'Conversation active'
+
+            : 'Someone wants context!'}
+
         </Text>
 
         <View style={styles.indicator} />
@@ -75,13 +84,14 @@ export function ContextRequestCard({
         ).toLocaleString()}
       </Text>
 
-      <View style={styles.pendingReply}>
-
-        <Text style={styles.pendingText}>
-          Reply support is coming next.
-        </Text>
-
-      </View>
+      <ConversationThread
+        requestId={request.id}
+        role="author"
+        canReply={
+            request.status === 'pending' ||
+            request.status === 'answered'
+        }
+        />
 
     </View>
   );
@@ -142,19 +152,6 @@ const styles = StyleSheet.create({
   date: {
     color: COLORS.textMuted,
     fontSize: FONT_SIZE.caption,
-  },
-
-  pendingReply: {
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surfaceElevated,
-    padding: SPACING.md,
-    alignItems: 'center',
-  },
-
-  pendingText: {
-    color: COLORS.textSecondary,
-    fontSize: FONT_SIZE.small,
-    textAlign: 'center',
   },
 
 });

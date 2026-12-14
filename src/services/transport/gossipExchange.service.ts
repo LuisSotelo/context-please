@@ -29,11 +29,19 @@ import type {
   ProtocolPacket,
 } from '../../types/protocol.types';
 
+import {
+  getQueuedMessagesForPeer,
+  receiveConversationMessage,
+  confirmConversationMessage,
+} from '../../repositories/conversation.repository';
+
 type PeerSession = {
 
   peerId: string | null;
 
   syncing: boolean;
+
+  connectedAt: number;
 };
 
 type ExchangeCallbacks = {
@@ -120,6 +128,7 @@ export class GossipExchangeService {
 
         syncing: false,
 
+        connectedAt: Date.now(),
     };
 
     this.peers.set(endpointId, session);
@@ -239,6 +248,50 @@ export class GossipExchangeService {
         });
         }
 
+        // ========================================
+        // Deferred conversation messages
+        // ========================================
+
+        if (
+        this.peers.get(endpointId) !== session
+        ) {
+
+        return;
+        }
+
+        const messages =
+        await getQueuedMessagesForPeer(
+
+            session.peerId,
+
+            session.connectedAt
+        );
+
+        for (const message of messages) {
+
+        if (
+            this.peers.get(endpointId) !== session
+        ) {
+
+            break;
+        }
+
+        await this.send(endpointId, {
+
+            version: 1,
+
+            type: 'conversation_message',
+
+            messageId: message.id,
+
+            requestId: message.requestId,
+
+            senderRole: message.role,
+
+            content: message.content,
+
+        });
+        }
 
     } finally {
 
@@ -482,6 +535,87 @@ export class GossipExchangeService {
         if (confirmed) {
 
             this.callbacks.onDiscoveryChanged();
+        }
+
+        break;
+        }
+
+        case 'conversation_message': {
+
+        if (!session.peerId) return;
+
+        const result =
+            await receiveConversationMessage(
+
+            packet.messageId,
+
+            packet.requestId,
+
+            packet.senderRole,
+
+            session.peerId,
+
+            packet.content
+            );
+
+        if (result === 'inserted') {
+
+            this.callbacks.onDiscoveryChanged();
+
+            this.callbacks.onContextRequestsChanged();
+        }
+
+        if (
+
+            (
+            result === 'inserted' ||
+
+            result === 'duplicate'
+            ) &&
+
+            this.peers.get(endpointId) === session
+
+        ) {
+
+            await this.send(endpointId, {
+
+            version: 1,
+
+            type: 'conversation_message_ack',
+
+            messageId: packet.messageId,
+
+            requestId: packet.requestId,
+
+            senderRole: packet.senderRole,
+
+            });
+        }
+
+        break;
+        }
+
+        case 'conversation_message_ack': {
+
+        if (!session.peerId) return;
+
+        const confirmed =
+            await confirmConversationMessage(
+
+            packet.messageId,
+
+            packet.requestId,
+
+            packet.senderRole,
+
+            session.peerId
+            );
+
+        if (confirmed) {
+
+            this.callbacks.onDiscoveryChanged();
+
+            this.callbacks.onContextRequestsChanged();
         }
 
         break;

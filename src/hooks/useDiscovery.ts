@@ -11,6 +11,7 @@ import {
   getDiscoveryQueue,
   getConversations,
   decideGossip,
+  closeConversation,
 } from '../repositories/gossips.repository';
 
 import type {
@@ -180,20 +181,65 @@ export function useDiscovery() {
     }
   }
 
+  // ========================================
+  // Unfollow a conversation
+  // ========================================
+
+  async function unfollow(conversationId: string) {
+
+    if (busy.current) return;
+
+    busy.current = true;
+
+    setProcessing(true);
+    setError(null);
+
+    try {
+
+      const success =
+        await closeConversation(conversationId);
+
+      if (!mounted.current) return;
+
+      if (!success) {
+
+        setError(
+          'This conversation is no longer available.'
+        );
+      }
+
+      // Refresh Discovery and Inbox.
+      await refresh();
+
+    } catch (err) {
+
+      if (!mounted.current) return;
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : String(err)
+      );
+
+    } finally {
+
+      busy.current = false;
+
+      if (mounted.current) {
+        setProcessing(false);
+      }
+    }
+  }
+
   return {
 
     gossips,
-
     conversations,
-
     currentGossip: gossips[0] ?? null,
 
     loading,
-
     processing,
-
-    error: error ?? refreshError,
-
+    error,
     refresh,
 
     dismiss: (id: string) =>
@@ -201,5 +247,7 @@ export function useDiscovery() {
 
     accept: (id: string) =>
       decide(id, 'accepted'),
+
+    unfollow,
   };
 }

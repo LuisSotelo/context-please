@@ -1,3 +1,6 @@
+import type {
+  ConversationRole,
+} from './conversation.types';
 
 export type HelloPacket = {
 
@@ -58,9 +61,39 @@ export type ContextRequestAckPacket = {
   accepted: boolean;
 };
 
+export type ConversationMessagePacket = {
+
+  version: 1;
+
+  type: 'conversation_message';
+
+  messageId: string;
+
+  requestId: string;
+
+  senderRole: ConversationRole;
+
+  content: string;
+};
+
+export type ConversationMessageAckPacket = {
+
+  version: 1;
+
+  type: 'conversation_message_ack';
+
+  messageId: string;
+
+  requestId: string;
+
+  senderRole: ConversationRole;
+};
+
 export type ProtocolPacket =
   | HelloPacket
   | GossipPacket
   | GossipAckPacket
   | ContextRequestPacket
-  | ContextRequestAckPacket;
+  | ContextRequestAckPacket
+  | ConversationMessagePacket
+  | ConversationMessageAckPacket;
