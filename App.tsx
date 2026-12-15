@@ -33,7 +33,10 @@ import { COLORS } from './src/theme/colors';
 
 import { SPACING } from './src/theme/spacing';
 
-import { useState } from 'react';
+import {
+  useState,
+  useCallback,
+} from 'react';
 
 import type {
   AppTab,
@@ -66,6 +69,14 @@ import {
 import {
   getRoutingIdentity,
 } from './src/services/identity/routingIdentity';
+
+import {
+  useMaintenance,
+} from './src/hooks/useMaintenance';
+
+import {
+  clearLocalContent,
+} from './src/repositories/retention.repository';
 
 export default function App() {
   const [activeTab, setActiveTab] =
@@ -154,6 +165,36 @@ export default function App() {
     },
 
   });
+
+  const refreshLocalData = useCallback(
+  async (): Promise<void> => {
+
+    await Promise.all([
+
+      refreshDiscovery(),
+
+      refreshPublications(),
+
+      refreshContextRequests(),
+
+    ]);
+
+  },
+  [
+    refreshDiscovery,
+    refreshPublications,
+    refreshContextRequests,
+  ]
+);
+
+useMaintenance({
+
+  enabled:
+    storageReady && !storageError,
+
+  onCleanup: refreshLocalData,
+
+});
 
   // ========================================
   // Application readiness
@@ -320,6 +361,15 @@ export default function App() {
             onWithdraw={withdraw}
             onBlockPeer={handleBlockPeer}
             privacyRevision={privacyRevision}
+            canClearLocalContent={
+              storageReady &&
+              !storageError &&
+              status === 'idle'
+            }
+
+            onClearLocalContent={handleClearLocalContent}
+
+            onRefreshLocalData={refreshLocalData}
           />
 
         );
@@ -391,6 +441,27 @@ export default function App() {
     void syncPublications();
   }
 
+  async function handleClearLocalContent():
+    Promise<void> {
+
+    if (
+      !storageReady ||
+      storageError ||
+      status !== 'idle' ||
+      gossipMode
+    ) {
+      throw new Error(
+        'Disable Gossip Mode before clearing local content.'
+      );
+    }
+
+    await clearLocalContent();
+
+    setGossipDraft('');
+
+    await refreshLocalData();
+  }
+
 
   // ========================================
   // Application layout
@@ -445,7 +516,7 @@ export default function App() {
 
         <Footer
           deviceId={deviceId}
-          version="v0.9.1-alpha"
+          version="v0.9.2-alpha"
         />
 
       </SafeAreaView>

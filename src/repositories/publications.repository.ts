@@ -100,8 +100,13 @@ export function getPublicationSnapshot():
 
           FROM publications p
 
+          WHERE NOT (
+            p.status = 'withdrawn'
+            AND p.content = '[Deleted]'
+          )
+
           ORDER BY p.createdAt DESC,
-                   p.rowid DESC
+                  p.rowid DESC
 
           LIMIT 100
         `

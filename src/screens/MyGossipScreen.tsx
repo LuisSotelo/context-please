@@ -44,6 +44,10 @@ import {
   BlockedPeersPanel,
 } from '../components/BlockedPeersPanel';
 
+import {
+  LocalDataPanel,
+} from '../components/LocalDataPanel';
+
 type MyGossipScreenProps = {
 
   draft: string;
@@ -77,6 +81,12 @@ type MyGossipScreenProps = {
   ) => Promise<void>;
 
   privacyRevision: number;
+
+  canClearLocalContent: boolean;
+
+  onClearLocalContent: () => Promise<void>;
+
+  onRefreshLocalData: () => Promise<void>;
 };
 
 export function MyGossipScreen({
@@ -108,6 +118,12 @@ export function MyGossipScreen({
   contextRequestsError,
   onBlockPeer,
   privacyRevision,
+
+  canClearLocalContent,
+
+  onClearLocalContent,
+
+  onRefreshLocalData,
 
 }: MyGossipScreenProps) {
 
@@ -408,6 +424,18 @@ export function MyGossipScreen({
 
       <BlockedPeersPanel
         key={privacyRevision}
+      />
+
+      <View style={styles.divider} />
+
+      <LocalDataPanel
+
+        canClear={canClearLocalContent}
+
+        onClear={onClearLocalContent}
+
+        onRefresh={onRefreshLocalData}
+
       />
 
     </View>
