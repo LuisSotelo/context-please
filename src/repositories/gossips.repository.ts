@@ -27,6 +27,10 @@ import {
   isPeerBlockedInDatabase,
 } from './privacy.repository';
 
+import {
+  ABUSE_LIMITS,
+} from '../constants/abuse.constants';
+
 // Serialize discovery operations.
 function enqueue<T>(
   operation: () => Promise<T>
@@ -126,6 +130,82 @@ export function receiveGossip(
           );
 
         if (existing) return;
+
+        // Enforce receiver-side publication limits.
+        if (gossip.authorRoutingId) {
+
+          const windowStart =
+
+            now - ABUSE_LIMITS.GOSSIP_WINDOW;
+
+          // Remove obsolete quota records.
+          await transaction.runAsync(
+
+            `
+              DELETE FROM incoming_gossip_receipts
+
+              WHERE receivedAt <= ?
+            `,
+
+            windowStart
+          );
+
+          const count =
+            await transaction.getFirstAsync<{
+
+              total: number;
+
+            }>(
+
+              `
+                SELECT COUNT(*) AS total
+
+                FROM incoming_gossip_receipts
+
+                WHERE peerId = ?
+
+                  AND receivedAt > ?
+              `,
+
+              gossip.authorRoutingId,
+
+              windowStart
+            );
+
+          if (
+
+            (count?.total ?? 0) >=
+              ABUSE_LIMITS.MAX_GOSSIPS_PER_PEER
+
+          ) {
+
+            result = 'invalid';
+
+            return;
+          }
+
+          await transaction.runAsync(
+
+            `
+              INSERT INTO incoming_gossip_receipts (
+
+                gossipId,
+
+                peerId,
+
+                receivedAt
+              )
+
+              VALUES (?, ?, ?)
+            `,
+
+            gossip.id,
+
+            gossip.authorRoutingId,
+
+            now
+          );
+        }
 
         // Insert the gossip.
         await transaction.runAsync(

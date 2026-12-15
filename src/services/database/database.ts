@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 const DATABASE_NAME = 'context-please.db';
-const DATABASE_VERSION = 7;
+const DATABASE_VERSION = 8;
 
 let databasePromise:
   Promise<SQLite.SQLiteDatabase> | null = null;
@@ -512,7 +512,51 @@ async function initializeDatabase():
     );
     }
 
+    // Migration 8: Incoming gossip rate limits.
+    if (currentVersion < 8) {
 
+    await db.withExclusiveTransactionAsync(
+        async transaction => {
+
+        await transaction.execAsync(`
+
+            CREATE TABLE IF NOT EXISTS
+            incoming_gossip_receipts (
+
+            gossipId TEXT PRIMARY KEY NOT NULL,
+
+            peerId TEXT NOT NULL
+
+                CHECK (length(peerId) = 64),
+
+            receivedAt INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_incoming_receipts_peer_date
+
+            ON incoming_gossip_receipts(
+            peerId,
+            receivedAt
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_incoming_receipts_date
+
+            ON incoming_gossip_receipts(
+            receivedAt
+            );
+
+            PRAGMA user_version = 8;
+
+        `);
+        }
+    );
+
+    console.log(
+        'Database migration v8 completed.'
+    );
+    }
 
     console.log('Local database initialized.');
 

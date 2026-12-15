@@ -455,6 +455,19 @@ class NearbyTransportModule : Module() {
             }
         }
 
+        AsyncFunction("disconnectPeer") { endpointId: String ->
+
+            if (
+                connectedPeers.contains(endpointId) ||
+                pendingConnections.contains(endpointId)
+            ) {
+
+                client.disconnectFromEndpoint(endpointId)
+            }
+
+            true
+        }
+
         AsyncFunction("startBackgroundMode") {
 
             startGossipForegroundService()

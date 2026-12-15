@@ -47,6 +47,10 @@ import {
   BlockPeerButton,
 } from '../components/BlockPeerButton';
 
+import {
+  runAbuseTests,
+} from '../dev/abuse.tests';
+
 type DiscoverScreenProps = {
 
   gossips: StoredGossip[];
@@ -301,6 +305,35 @@ export function DiscoverScreen({
               >
 
                 Run encryption tests
+
+              </Text>
+
+            </Pressable>
+
+            <Pressable
+
+              onPress={() => {
+
+                try {
+
+                  runAbuseTests();
+
+                } catch (error) {
+
+                  console.error(
+                    'Abuse protection tests failed:',
+                    error
+                  );
+                }
+              }}
+
+              style={styles.devButton}
+
+            >
+
+              <Text style={styles.devButtonText}>
+
+                Run abuse tests
 
               </Text>
 
