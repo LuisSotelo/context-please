@@ -29,6 +29,10 @@ declare class NearbyTransportModule
     endpointId: string,
     message: string
   ): Promise<boolean>;
+
+  disconnectPeer(
+    endpointId: string
+  ): Promise<boolean>;
 }
 
 export default requireNativeModule<NearbyTransportModule>(

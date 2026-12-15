@@ -10,6 +10,17 @@ import { PROTOCOL_CONFIG, } from '../../constants/protocol.constants';
 import { generateEphemeralKeyPair, deriveSessionKeys, } from '../security/keyExchange';
 import { SecureChannel, } from '../security/secureChannel';
 import type { EphemeralKeyPair, } from '../../types/security.types';
+import {
+  isPeerBlocked,
+} from '../../repositories/privacy.repository';
+
+import {
+  TokenBucket,
+} from '../security/rateLimiter';
+
+import {
+  ABUSE_LIMITS,
+} from '../../constants/abuse.constants';
 type LocalHandshake = {
     hello: AuthHello;
     keys: EphemeralKeyPair;
@@ -27,6 +38,9 @@ type PeerSession = {
     sessionId: string | null;
     remoteReady: boolean;
     handshakeQueue: Promise<void>;
+    rateLimiter: TokenBucket;
+    pendingPackets: number;
+    disconnectRequested: boolean;
 };
 type ExchangeCallbacks = {
     onDiscoveryChanged: () => void;
@@ -35,6 +49,8 @@ type ExchangeCallbacks = {
 };
 export class GossipExchangeService {
     private peers = new Map<string, PeerSession>();
+    private endpointCooldowns =
+        new Map<string, number>();
     private callbacks: ExchangeCallbacks = {
         onDiscoveryChanged: () => { },
         onPublicationsChanged: () => { },
@@ -73,11 +89,29 @@ export class GossipExchangeService {
             !this.isCurrentSession(endpointId, session)) {
             return;
         }
+        if (
+            await this.rejectBlockedSession(
+              endpointId,
+              session
+            )
+          ) {
+
+            return;
+          }
         const encrypted = await channel.encrypt(encodePacket(packet));
         if (!this.isCurrentSession(endpointId, session) ||
             session.channel !== channel) {
             return;
         }
+        if (
+            await this.rejectBlockedSession(
+              endpointId,
+              session
+            )
+          ) {
+
+            return;
+          }
         await this.sendWire(endpointId, encrypted, session);
     }
     private async sendHello(endpointId: string): Promise<void> {
@@ -128,6 +162,19 @@ export class GossipExchangeService {
         if (this.peers.has(endpointId)) {
             return;
         }
+        if (
+            this.isEndpointCoolingDown(
+                endpointId
+            )
+            ) {
+
+            await NearbyTransport.disconnectPeer(
+                endpointId
+            );
+
+            return;
+            }
+
         const session: PeerSession = {
             peerId: null,
             syncing: false,
@@ -141,6 +188,16 @@ export class GossipExchangeService {
             sessionId: null,
             remoteReady: false,
             handshakeQueue: Promise.resolve(),
+            rateLimiter: new TokenBucket(
+
+            ABUSE_LIMITS.PACKET_CAPACITY,
+
+            ABUSE_LIMITS.PACKET_REFILL_PER_SECOND
+            ),
+
+            pendingPackets: 0,
+
+            disconnectRequested: false,
         };
         this.peers.set(endpointId, session);
         try {
@@ -195,6 +252,24 @@ export class GossipExchangeService {
             return;
         }
         const peerId = session.peerId;
+        if (
+            await this.rejectBlockedSession(
+              endpointId,
+              session
+            )
+          ) {
+
+            return;
+          }
+
+        if (
+            session.syncing ||
+            !this.isSecureSession(session) ||
+            !session.peerId
+          ) {
+
+            return;
+          }
         session.syncing = true;
         try {
             const publications = await reservePublicationsForPeer(peerId);
@@ -261,31 +336,123 @@ export class GossipExchangeService {
             session.syncing = false;
         }
     }
+    
     async syncAll(): Promise<void> {
-        const results = await Promise.allSettled(Array.from(this.peers.entries()).map(async ([endpointId, session]) => {
-            if (!this.isCurrentSession(endpointId, session) || this.hasExpired(session))
-                return;
-            // Keep HELLO retries even after local authentication: the remote
-            // device may still need our public identity to verify our proof.
-            await this.sendHello(endpointId);
-            if (!this.isCurrentSession(endpointId, session) || this.hasExpired(session))
-                return;
-            if (session.remoteHello)
-                await this.sendAuthProof(endpointId);
-            if (!this.isCurrentSession(endpointId, session) || this.hasExpired(session))
-                return;
-            if (session.channel)
-                await this.sendSecureReady(endpointId, session);
-            if (this.isCurrentSession(endpointId, session) && this.isSecureSession(session)) {
-                await this.syncPeer(endpointId);
-            }
-        }));
+
+        const results = await Promise.allSettled(
+
+            Array.from(this.peers.entries()).map(
+                async ([endpointId, session]) => {
+
+                    if (
+                        !this.isCurrentSession(endpointId, session)
+                    ) {
+                        return;
+                    }
+
+                    // Disconnect expired sessions.
+                    if (this.hasExpired(session)) {
+
+                        await this.terminateSession(
+                            endpointId,
+                            session
+                        );
+
+                        return;
+                    }
+
+                    // Enforce persistent blocking.
+                    if (
+                        await this.rejectBlockedSession(
+                            endpointId,
+                            session
+                        )
+                    ) {
+                        return;
+                    }
+
+                    // ========================================
+                    // Established secure session
+                    // ========================================
+
+                    if (this.isSecureSession(session)) {
+
+                        // Keep encrypted confirmation retries
+                        // in case the previous READY was lost.
+                        await this.sendSecureReady(
+                            endpointId,
+                            session
+                        );
+
+                        if (
+                            this.isCurrentSession(endpointId, session) &&
+                            this.isSecureSession(session)
+                        ) {
+
+                            await this.syncPeer(endpointId);
+                        }
+
+                        return;
+                    }
+
+                    // ========================================
+                    // Incomplete handshake
+                    // ========================================
+
+                    await this.sendHello(endpointId);
+
+                    if (
+                        !this.isCurrentSession(endpointId, session) ||
+                        this.hasExpired(session)
+                    ) {
+                        return;
+                    }
+
+                    if (session.remoteHello) {
+
+                        await this.sendAuthProof(endpointId);
+                    }
+
+                    if (
+                        !this.isCurrentSession(endpointId, session) ||
+                        this.hasExpired(session)
+                    ) {
+                        return;
+                    }
+
+                    if (session.channel) {
+
+                        await this.sendSecureReady(
+                            endpointId,
+                            session
+                        );
+                    }
+
+                    if (
+                        this.isCurrentSession(endpointId, session) &&
+                        this.isSecureSession(session)
+                    ) {
+
+                        await this.syncPeer(endpointId);
+                    }
+                }
+            )
+        );
+
         for (const result of results) {
-            if (result.status === 'rejected' && __DEV__) {
-                console.warn('[Security] Peer synchronization failed.');
+
+            if (
+                result.status === 'rejected' &&
+                __DEV__
+            ) {
+
+                console.warn(
+                    '[Security] Peer synchronization failed.'
+                );
             }
         }
     }
+    
     private hasExpired(session: PeerSession): boolean {
         if (session.authenticationExpired)
             return true;
@@ -296,41 +463,196 @@ export class GossipExchangeService {
         }
         return false;
     }
-    async onMessage(endpointId: string, raw: string): Promise<void> {
-        const packet = decodeWirePacket(raw);
-        const session = this.peers.get(endpointId);
-        if (!packet || !session || this.hasExpired(session))
-            return;
-        const operation = session.handshakeQueue.then(async () => {
-            if (!this.isCurrentSession(endpointId, session) || this.hasExpired(session))
-                return;
-            switch (packet.type) {
-                case 'hello':
-                    await this.handleHello(endpointId, session, {
-                        peerId: packet.peerId,
-                        publicKey: packet.publicKey,
-                        nonce: packet.nonce,
-                        ephemeralPublicKey: packet.ephemeralPublicKey,
-                    });
-                    break;
-                case 'auth_proof':
-                    await this.handleAuthProof(endpointId, session, { signature: packet.signature });
-                    break;
-                case 'encrypted':
-                    await this.handleEncryptedPacket(endpointId, session, packet);
-                    break;
-            }
-        });
-        session.handshakeQueue = operation.catch(() => { });
-        await operation;
+    
+    async onMessage(
+
+    endpointId: string,
+
+    raw: string
+
+    ): Promise<void> {
+
+    const session =
+        this.peers.get(endpointId);
+
+    if (
+
+        !session ||
+
+        session.authenticationExpired ||
+
+        session.disconnectRequested
+
+    ) {
+
+        return;
     }
+
+    if (this.hasExpired(session)) {
+
+        await this.terminateSession(
+
+        endpointId,
+
+        session
+        );
+
+        return;
+    }
+
+    // Apply rate limiting before parsing
+    // or cryptographic processing.
+    if (!session.rateLimiter.consume()) {
+
+        await this.terminateSession(
+
+        endpointId,
+
+        session,
+
+        true
+        );
+
+        return;
+    }
+
+    // Prevent an unbounded processing queue.
+    if (
+
+        session.pendingPackets >=
+        ABUSE_LIMITS.MAX_PENDING_PACKETS
+
+    ) {
+
+        await this.terminateSession(
+
+        endpointId,
+
+        session,
+
+        true
+        );
+
+        return;
+    }
+
+    const packet =
+        decodeWirePacket(raw);
+
+    if (!packet) return;
+
+    session.pendingPackets += 1;
+
+    const operation =
+        session.handshakeQueue.then(
+        async () => {
+
+            if (
+
+            !this.isCurrentSession(
+                endpointId,
+                session
+            ) ||
+
+            this.hasExpired(session)
+
+            ) {
+
+            return;
+            }
+
+            switch (packet.type) {
+
+            case 'hello':
+
+                await this.handleHello(
+
+                endpointId,
+
+                session,
+
+                {
+
+                    peerId: packet.peerId,
+
+                    publicKey: packet.publicKey,
+
+                    nonce: packet.nonce,
+
+                    ephemeralPublicKey:
+                    packet.ephemeralPublicKey,
+
+                }
+                );
+
+                break;
+
+            case 'auth_proof':
+
+                await this.handleAuthProof(
+
+                endpointId,
+
+                session,
+
+                {
+                    signature: packet.signature,
+                }
+                );
+
+                break;
+
+            case 'encrypted':
+
+                await this.handleEncryptedPacket(
+
+                endpointId,
+
+                session,
+
+                packet
+                );
+
+                break;
+            }
+        }
+        );
+
+    const trackedOperation =
+        operation.finally(() => {
+
+        session.pendingPackets -= 1;
+
+        });
+
+    session.handshakeQueue =
+        trackedOperation.catch(() => {});
+
+    await trackedOperation;
+    }
+
     private async handleEncryptedPacket(endpointId: string, session: PeerSession, packet: Extract<WirePacket, {
         type: 'encrypted';
     }>): Promise<void> {
         if (!this.isCurrentSession(endpointId, session) || this.hasExpired(session) ||
             !session.authenticated || !session.channel)
             return;
-        const plaintext = session.channel.decrypt(packet);
+        if (
+              await this.rejectBlockedSession(
+                endpointId,
+                session
+              )
+            ) {
+
+              return;
+            }
+
+            const channel = session.channel;
+
+        if (!channel) return;
+
+        const plaintext =
+          channel.decrypt(packet);
         if (plaintext === null)
             return;
         const payload = decodeSecurePayload(plaintext);
@@ -450,32 +772,59 @@ export class GossipExchangeService {
             }
         }
     }
-    private async handleHello(endpointId: string, session: PeerSession, remoteHello: AuthHello): Promise<void> {
-        const { hello } = await session.localHandshake;
-        const valid = await validateAuthHello(remoteHello);
-        if (!this.isCurrentSession(endpointId, session) ||
-            this.hasExpired(session) ||
-            !valid ||
-            hello.peerId === remoteHello.peerId) {
+    private async handleHello(
+        endpointId: string,
+        session: PeerSession,
+        remoteHello: AuthHello
+    ): Promise<void> {
+
+        if (
+            !this.isCurrentSession(endpointId, session) ||
+            this.hasExpired(session)
+        ) {
             return;
         }
+
+        // An established secure session does not
+        // require another authentication handshake.
+        if (this.isSecureSession(session)) {
+            return;
+        }
+
+        const { hello } =
+            await session.localHandshake;
+
+        const valid =
+            await validateAuthHello(remoteHello);
+
+        if (
+            !this.isCurrentSession(endpointId, session) ||
+            this.hasExpired(session) ||
+            !valid ||
+            hello.peerId === remoteHello.peerId
+        ) {
+            return;
+        }
+
         if (session.remoteHello) {
+
             const previous = session.remoteHello;
-            if (previous.peerId !==
-                remoteHello.peerId ||
-                previous.publicKey !==
-                    remoteHello.publicKey ||
-                previous.nonce !==
-                    remoteHello.nonce ||
+
+            if (
+                previous.peerId !== remoteHello.peerId ||
+                previous.publicKey !== remoteHello.publicKey ||
+                previous.nonce !== remoteHello.nonce ||
                 previous.ephemeralPublicKey !==
-                    remoteHello.ephemeralPublicKey) {
+                    remoteHello.ephemeralPublicKey
+            ) {
                 return;
             }
+
+        } else {
+
+            session.remoteHello = remoteHello;
         }
-        else {
-            session.remoteHello =
-                remoteHello;
-        }
+
         await this.sendAuthProof(endpointId);
     }
     private async handleAuthProof(endpointId: string, session: PeerSession, proof: AuthProof): Promise<void> {
@@ -498,8 +847,10 @@ export class GossipExchangeService {
             this.hasExpired(session)) {
             return;
         }
-        session.peerId =
-            remoteHello.peerId;
+        // The signature has been verified; only now bind the peer ID.
+        session.peerId = remoteHello.peerId;
+        if (await this.rejectBlockedSession(endpointId, session)) return;
+        if (this.hasExpired(session)) return;
         session.authenticated = true;
         await this.establishSecureChannel(endpointId, session);
         await this.sendSecureReady(endpointId, session);
@@ -570,5 +921,175 @@ export class GossipExchangeService {
             type: 'secure_ready',
             sessionId: session.sessionId,
         }, session);
+    }
+    private async rejectBlockedSession(
+
+      endpointId: string,
+
+      session: PeerSession
+
+    ): Promise<boolean> {
+
+      if (
+        !this.isCurrentSession(endpointId, session) ||
+        session.authenticationExpired
+      ) {
+
+        return true;
+      }
+
+      const peerId =
+        session.peerId;
+
+      if (!peerId) {
+
+        return false;
+      }
+
+      const blocked =
+        await isPeerBlocked(peerId);
+
+      if (
+        !this.isCurrentSession(endpointId, session) ||
+        session.authenticationExpired
+      ) {
+
+        return true;
+      }
+
+      if (!blocked) {
+
+        return false;
+      }
+
+      await this.terminateSession(
+
+        endpointId,
+
+        session
+        );
+
+        return true;
+    }
+
+    private pruneCooldowns(): void {
+
+    const now = Date.now();
+
+    for (
+        const [endpointId, expiresAt]
+        of this.endpointCooldowns
+    ) {
+
+        if (expiresAt <= now) {
+
+        this.endpointCooldowns.delete(
+            endpointId
+        );
+        }
+    }
+    }
+
+    private isEndpointCoolingDown(
+    endpointId: string
+    ): boolean {
+
+    this.pruneCooldowns();
+
+    return this.endpointCooldowns.has(
+        endpointId
+    );
+    }
+
+    private addEndpointCooldown(
+    endpointId: string
+    ): void {
+
+    this.pruneCooldowns();
+
+    this.endpointCooldowns.delete(
+        endpointId
+    );
+
+    this.endpointCooldowns.set(
+
+        endpointId,
+
+        Date.now() +
+        ABUSE_LIMITS.ENDPOINT_COOLDOWN
+    );
+
+    while (
+
+        this.endpointCooldowns.size >
+        ABUSE_LIMITS.MAX_ENDPOINT_COOLDOWNS
+
+    ) {
+
+        const oldest =
+        this.endpointCooldowns
+            .keys()
+            .next().value;
+
+        if (oldest === undefined) break;
+
+        this.endpointCooldowns.delete(
+        oldest
+        );
+    }
+    }
+
+    private async terminateSession(
+
+    endpointId: string,
+
+    session: PeerSession,
+
+    applyCooldown = false
+
+    ): Promise<void> {
+
+    if (
+
+        !this.isCurrentSession(
+        endpointId,
+        session
+        ) ||
+
+        session.disconnectRequested
+
+    ) {
+
+        return;
+    }
+
+    session.disconnectRequested = true;
+
+    if (applyCooldown) {
+
+        this.addEndpointCooldown(
+        endpointId
+        );
+    }
+
+    this.destroySession(session);
+
+    try {
+
+        await NearbyTransport.disconnectPeer(
+        endpointId
+        );
+
+    } catch {
+
+        session.disconnectRequested = false;
+
+        if (__DEV__) {
+
+        console.warn(
+            '[Transport] Peer disconnection failed.'
+        );
+        }
+    }
     }
 }

@@ -20,6 +20,10 @@ import type {
   PublishResult,
 } from '../types/publication.types';
 
+import {
+  isPeerBlockedInDatabase,
+} from './privacy.repository';
+
 // ========================================
 // Date utilities
 // ========================================
@@ -96,8 +100,13 @@ export function getPublicationSnapshot():
 
           FROM publications p
 
+          WHERE NOT (
+            p.status = 'withdrawn'
+            AND p.content = '[Deleted]'
+          )
+
           ORDER BY p.createdAt DESC,
-                   p.rowid DESC
+                  p.rowid DESC
 
           LIMIT 100
         `
@@ -358,6 +367,10 @@ export function reservePublicationsForPeer(
 
     await db.withExclusiveTransactionAsync(
       async transaction => {
+        if (await isPeerBlockedInDatabase(transaction, peerId)) {
+          return;
+        }
+
 
         const publications =
           await transaction.getAllAsync<Publication>(
@@ -473,6 +486,10 @@ export function confirmGossipDelivery(
 
     await db.withExclusiveTransactionAsync(
       async transaction => {
+        if (await isPeerBlockedInDatabase(transaction, peerId)) {
+          return;
+        }
+
 
         const result =
           await transaction.runAsync(

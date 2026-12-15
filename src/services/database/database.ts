@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 const DATABASE_NAME = 'context-please.db';
-const DATABASE_VERSION = 6;
+const DATABASE_VERSION = 8;
 
 let databasePromise:
   Promise<SQLite.SQLiteDatabase> | null = null;
@@ -467,6 +467,96 @@ async function initializeDatabase():
     );
     }
 
+    // Migration 7: Persistent peer blocking.
+    if (currentVersion < 7) {
+
+    await db.withExclusiveTransactionAsync(
+        async transaction => {
+
+        await transaction.execAsync(`
+
+            CREATE TABLE IF NOT EXISTS blocked_peers (
+
+            peerId TEXT PRIMARY KEY NOT NULL
+
+                CHECK (
+                length(peerId) = 64
+                ),
+
+            blockedAt INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_blocked_peers_date
+
+            ON blocked_peers(blockedAt DESC);
+
+            CREATE INDEX IF NOT EXISTS
+            idx_gossips_author
+
+            ON gossips(authorRoutingId);
+
+            CREATE INDEX IF NOT EXISTS
+            idx_context_requests_requester
+
+            ON context_requests(requesterRoutingId);
+
+            PRAGMA user_version = 7;
+
+        `);
+        }
+    );
+
+    console.log(
+        'Database migration v7 completed.'
+    );
+    }
+
+    // Migration 8: Incoming gossip rate limits.
+    if (currentVersion < 8) {
+
+    await db.withExclusiveTransactionAsync(
+        async transaction => {
+
+        await transaction.execAsync(`
+
+            CREATE TABLE IF NOT EXISTS
+            incoming_gossip_receipts (
+
+            gossipId TEXT PRIMARY KEY NOT NULL,
+
+            peerId TEXT NOT NULL
+
+                CHECK (length(peerId) = 64),
+
+            receivedAt INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_incoming_receipts_peer_date
+
+            ON incoming_gossip_receipts(
+            peerId,
+            receivedAt
+            );
+
+            CREATE INDEX IF NOT EXISTS
+            idx_incoming_receipts_date
+
+            ON incoming_gossip_receipts(
+            receivedAt
+            );
+
+            PRAGMA user_version = 8;
+
+        `);
+        }
+    );
+
+    console.log(
+        'Database migration v8 completed.'
+    );
+    }
 
     console.log('Local database initialized.');
 

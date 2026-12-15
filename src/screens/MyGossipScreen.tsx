@@ -40,6 +40,14 @@ import type {
   IncomingContextRequest,
 } from '../types/context.types';
 
+import {
+  BlockedPeersPanel,
+} from '../components/BlockedPeersPanel';
+
+import {
+  LocalDataPanel,
+} from '../components/LocalDataPanel';
+
 type MyGossipScreenProps = {
 
   draft: string;
@@ -67,6 +75,18 @@ type MyGossipScreenProps = {
   contextRequestsLoading: boolean;
 
   contextRequestsError: string | null;
+
+  onBlockPeer: (
+    peerId: string
+  ) => Promise<void>;
+
+  privacyRevision: number;
+
+  canClearLocalContent: boolean;
+
+  onClearLocalContent: () => Promise<void>;
+
+  onRefreshLocalData: () => Promise<void>;
 };
 
 export function MyGossipScreen({
@@ -95,7 +115,15 @@ export function MyGossipScreen({
 
   contextRequestsLoading,
 
-  contextRequestsError
+  contextRequestsError,
+  onBlockPeer,
+  privacyRevision,
+
+  canClearLocalContent,
+
+  onClearLocalContent,
+
+  onRefreshLocalData,
 
 }: MyGossipScreenProps) {
 
@@ -337,6 +365,7 @@ export function MyGossipScreen({
         <ContextRequestCard
         key={request.id}
         request={request}
+        onBlockPeer={onBlockPeer}
         />
 
     ))
@@ -390,6 +419,24 @@ export function MyGossipScreen({
         ))
 
       )}
+
+      <View style={styles.divider} />
+
+      <BlockedPeersPanel
+        key={privacyRevision}
+      />
+
+      <View style={styles.divider} />
+
+      <LocalDataPanel
+
+        canClear={canClearLocalContent}
+
+        onClear={onClearLocalContent}
+
+        onRefresh={onRefreshLocalData}
+
+      />
 
     </View>
   );

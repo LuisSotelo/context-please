@@ -6,7 +6,7 @@ import {
   StyleSheet,
 } from 'react-native';
 
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 
 import { GossipCard } from '../components/GossipCard';
 
@@ -43,6 +43,14 @@ import {
   runEncryptionTests,
 } from '../dev/encryption.tests';
 
+import {
+  BlockPeerButton,
+} from '../components/BlockPeerButton';
+
+import {
+  runAbuseTests,
+} from '../dev/abuse.tests';
+
 type DiscoverScreenProps = {
 
   gossips: StoredGossip[];
@@ -60,6 +68,10 @@ type DiscoverScreenProps = {
   onDismiss: (id: string) => Promise<void>;
 
   onRefresh: () => Promise<void>;
+
+  onBlockPeer: (
+  peerId: string
+) => Promise<void>;
 };
 
 export function DiscoverScreen({
@@ -71,6 +83,7 @@ export function DiscoverScreen({
   onAccept,
   onDismiss,
   onRefresh,
+  onBlockPeer,
 }: DiscoverScreenProps) {
 
   const currentGossip =
@@ -144,6 +157,7 @@ export function DiscoverScreen({
 
       ) : currentGossip ? (
 
+        <Fragment key={currentGossip.id}>
         <GossipCard
         key={currentGossip.id}
         gossip={currentGossip}
@@ -152,6 +166,12 @@ export function DiscoverScreen({
         onAccept={onAccept}
         onDismiss={onDismiss}
         />
+        <BlockPeerButton
+          peerId={currentGossip.authorRoutingId}
+          onBlock={onBlockPeer}
+          disabled={processing || seeding}
+        />
+        </Fragment>
 
       ) : (
 
@@ -182,6 +202,7 @@ export function DiscoverScreen({
         {' / '}
         {GOSSIP_LIMITS.ACTIVE_CONVERSATIONS}
       </Text>
+
 
       {__DEV__ && (
 
@@ -284,6 +305,35 @@ export function DiscoverScreen({
               >
 
                 Run encryption tests
+
+              </Text>
+
+            </Pressable>
+
+            <Pressable
+
+              onPress={() => {
+
+                try {
+
+                  runAbuseTests();
+
+                } catch (error) {
+
+                  console.error(
+                    'Abuse protection tests failed:',
+                    error
+                  );
+                }
+              }}
+
+              style={styles.devButton}
+
+            >
+
+              <Text style={styles.devButtonText}>
+
+                Run abuse tests
 
               </Text>
 

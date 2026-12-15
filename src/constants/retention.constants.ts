@@ -1,0 +1,13 @@
+const HOUR = 60 * 60 * 1000;
+
+const DAY = 24 * HOUR;
+
+export const RETENTION_POLICY = {
+
+  CLEANUP_INTERVAL: 15 * 60 * 1000,
+
+  GOSSIP_HISTORY_GRACE_PERIOD: 7 * DAY,
+
+  PUBLICATION_GRACE_PERIOD: 7 * DAY,
+
+} as const;

@@ -16,6 +16,10 @@ import type {
   OutgoingContextRequest,
 } from '../types/context.types';
 
+import {
+  isPeerBlockedInDatabase,
+} from './privacy.repository';
+
 type ReceiveRequestInput = {
 
   id: string;
@@ -45,6 +49,10 @@ export function getQueuedRequestsForPeer(
   return enqueueDatabaseWrite(async () => {
 
     const db = await getDatabase();
+    if (await isPeerBlockedInDatabase(db, peerId)) {
+      return [];
+    }
+
 
     const now = Date.now();
 
@@ -97,6 +105,10 @@ export function receiveContextRequest(
 
       await db.withExclusiveTransactionAsync(
         async transaction => {
+          if (await isPeerBlockedInDatabase(transaction, request.requesterRoutingId)) {
+            return;
+          }
+
 
           // Reject expired requests.
           if (request.expiresAt <= now) {
@@ -275,6 +287,10 @@ export function confirmContextRequest(
   return enqueueDatabaseWrite(async () => {
 
     const db = await getDatabase();
+    if (await isPeerBlockedInDatabase(db, authorRoutingId)) {
+      return false;
+    }
+
 
     const result = await db.runAsync(
       `
